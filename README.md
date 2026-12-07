@@ -253,39 +253,127 @@ jarak_obj             ...      ...       ...       ...     ...      ...
 
 ## Results & Evaluation
 
-> This section will be filled after data collection with the stereo camera.
+This section reports **Experiment 1**, the first full run of the pipeline. Items marked TBD are filled in after the manual measurement and the quantitative rectification check.
+
+### Experiment 1 Summary
+
+| Item | Value |
+|------|-------|
+| Input | Stereo video, side-by-side (left | right), indoor lab |
+| Processed frames | 76 frames (frame 15 to 165, every 2nd frame) |
+| Output video | `output_measured.mp4` (1920x540: annotated left view + disparity map) |
+| Output data | `hasil_pengukuran.csv` |
+| Status | Pipeline runs end to end. Calibration and rectification are good, measurement values are **not accurate yet** |
 
 ### Calibration Results
 
 | Parameter | Value |
 |-----------|-------|
-| Pairs used | TBD |
-| Left camera RMS (px) | TBD |
-| Right camera RMS (px) | TBD |
-| Stereo RMS (px) | TBD |
-| Baseline (cm) | TBD |
-| Focal length after rectification (px) | TBD |
+| RMS left camera | 0.331 px |
+| RMS right camera | 0.332 px |
+| RMS stereo | 0.531 px |
+| Baseline | 108.73 mm = 10.87 cm |
+| Translation T (mm) | (-108.319, -1.085, 9.349) |
+| Focal length left (original) | fx 1569.5 px, fy 1563.2 px |
+| Focal length right (original) | fx 1585.6 px, fy 1576.7 px |
+| Principal point left | (1030.0, 539.3) |
+| Principal point right | (1075.2, 556.0) |
+| Focal length after rectification | 2003.0 px |
+| Row difference of corners after rectification | mean 0.508 px, max 2.400 px |
+| Left/right swap | no |
+| Pairs captured / used | 31 captured, all detected in both images; 26 used (5 pairs with per-image error above 1.0 px were discarded automatically: pair_0001, 0013, 0024, 0028, 0030) |
+
+Rotation of the right camera relative to the left (from R): about **7.0 degrees** around the vertical axis (cameras toed in) and about **3.3 degrees** around the horizontal axis, with almost no roll. Rating from `calibrate.py`: **sufficient** (worst RMS 0.531 px, in the 0.5 - 1.0 px range). The two single-camera RMS values (0.33 px) are good, while the stereo RMS is slightly above the 0.5 px target.
+
+Two points worth noting:
+
+* **Rectification zooms the image.** The focal length grows from 1569.5 px to 2003.0 px (about 28 percent), close to the 30 percent warning limit. With `--alpha 0` the borders are cropped, so the usable field of view shrinks. This is one reason the feet of the person fall outside the rectified frame.
+* **The baseline is short (10.87 cm).** A short baseline gives small disparity at long range, so depth is less accurate (see the sensitivity table below).
+
+Depth change caused by an error of 1 px in disparity, using f = 2003 px and B = 108.73 mm:
+
+| Distance Z | Depth error per 1 px disparity |
+|------------|--------------------------------|
+| 1.5 m | about 1.0 cm |
+| 2.0 m | about 1.8 cm |
+| 2.5 m | about 2.9 cm |
+| 3.4 m | about 5.4 cm |
 
 ### Rectification Proof
 
-| | Median (px) | Trimmed mean (px) |
-|---|-------------|-------------------|
-| Before | TBD | TBD |
-| After | TBD | TBD |
+The rectified pair (`rectified_proof.png`) with green horizontal lines every 40 px shows that the same physical points lie on the same rows in both images. Visible examples: the glasses and eyes of the person, the shoulder badge, the laptop and chair on the left, and the edge of the cabinet on the right all sit on the same green lines in the left and right image. Qualitatively, rectification is **good**.
 
-Insert `before_rectification.png` and `rectified_proof.png` here.
+Quantitative check on the calibration chessboard corners: mean row difference **0.508 px**, maximum **2.400 px**.
+
+| | Median of row difference (px) | Trimmed mean (px) |
+|---|---|---|
+| Before rectification (`rectify_demo.py`) | 74.65 | 72.18 |
+| After rectification (`rectify_demo.py`) | 0.60 | 0.66 |
+
+ORB feature matching between the left and right image (996 matches before, 1131 after) shows the median row difference dropping from **74.65 px to 0.60 px**, below the 1 px target. `rectify_demo.py` rates the rectification as good.
+
+### Measurement Output
+
+Summary of `hasil_pengukuran.csv` (median after IQR outlier removal, as in `evaluate.py`):
+
+| Quantity | Median (cm) | Std (cm) | Valid frames | Remark |
+|----------|-------------|----------|--------------|--------|
+| Person height | 117.6 | 3.17 | 48 / 76 | Real height is 169 cm, so underestimated by 30 percent |
+| Object length | 50.0 | 19.83 | 70 / 76 | Very unstable |
+| Object width | 23.5 | 12.53 | 62 / 76 | Very unstable |
+| Object height | 49.9 | 22.24 | 70 / 76 | Very unstable |
+| Distance to person | 314.1 | 57.47 | 68 / 76 | The person walked toward the camera |
+| Distance to object | 708.1 | 7.81 | 70 / 76 | Far larger than the person distance |
+
+Frames flagged "head/feet cut off by the frame": 13 of 76 (frames 123 to 147).
+
+Behavior over time:
+
+| Frames | Observation |
+|--------|-------------|
+| 15 - 45 | Person at about 343 to 334 cm. Height stable at about 116 to 117 cm |
+| 47 - 113 | Person moves from about 333 to 258 cm. Height jumps between 117 and 148 cm |
+| 115 - 121 | Person at about 237 to 202 cm. Height drops from 110 to 100 cm |
+| 123 - 147 | Person at about 189 to 237 cm. Head or feet leave the frame, height not recorded |
+| 149 - 165 | Person measurement lost (one outlier of 30 cm at frame 149). Object values stay at about 690 cm |
 
 ### Comparison with Real Size
 
 | Measure | Estimate (cm) | Real (cm) | Error (cm) | Error (%) |
 |---------|---------------|-----------|------------|-----------|
-| Person height | TBD | TBD | TBD | TBD |
-| Object length | TBD | TBD | TBD | TBD |
-| Object width | TBD | TBD | TBD | TBD |
-| Object height | TBD | TBD | TBD | TBD |
+| Person height | 117.6 | 169.0 | -51.4 | -30.4 |
+| Object length | not valid | N/A | N/A | N/A |
+| Object width | not valid | N/A | N/A | N/A |
+| Object height | not valid | N/A | N/A | N/A |
+| Distance to person | 314.1 (median) | not fixed | N/A | N/A |
+
+The person height was measured manually as 169 cm. The video of Experiment 1 contains **no held object**, so the object rows have no ground truth and the object values in the CSV are not meaningful (the tracker locked onto a background region). In this clip the person **walked toward the camera**, so there is no single real distance to compare with (the program reports about 343 cm at the start and about 172 cm near the end). Distance accuracy is evaluated on the separate recordings where the person stands still at 2.0 m and 2.5 m.
 
 ### Discussion
-TBD.
+
+Calibration and rectification are good, so the geometry is not the main source of error. The unreliable values come from how the video was recorded and how the objects were segmented:
+
+| Problem | Evidence | Effect |
+|---------|----------|--------|
+| No object in the video | Object distance about 700 cm while the person is at 170 - 340 cm. The object box sits on a seated person in the background | Object dimensions are meaningless |
+| Distance too far | Person starts at 343 cm. At this range 1 px of disparity error is about 5.4 cm of depth | Large depth error |
+| Incomplete person mask | Height 117 cm, large holes in the disparity on the dark jacket and trousers | Height underestimated |
+| Rectification zoom and person partly outside the frame | Focal grows by 28 percent, 13 flagged frames | Few valid height frames |
+| Walking clip, person turned sideways | Person walks toward the camera (343 to 172 cm) and is sideways at the start | Height varies with pose and distance, few valid frames |
+| Untuned disparity | Holes and speckle in the disparity map | Unstable values |
+
+Other likely contributors to the underestimated height: a wrong floor plane from RANSAC, and dark curly hair giving weak disparity at the top of the head.
+
+### Plan for Experiment 2
+
+1. **Distance:** stand still at 2.0 m and 2.5 m (as in the reference recordings), mark the spots on the floor, and measure the distances with a tape. Evaluate these still recordings with `measure.py` and `evaluate.py` against the 169 cm height and the tape distances.
+2. **Full body in frame:** lower or tilt the camera, or move it back, so head and feet are inside the rectified image. Consider recalibrating with `--alpha 1.0` to keep more of the field of view.
+3. **Record with the object:** Experiment 1 had no held object. Hold it in front of the chest, longest side facing the camera, not covered by the hand, textured, not shiny. Select the object ROI **on the object** at the first frame.
+4. **Stand still:** upright, facing the camera, for at least 5 seconds.
+5. **Textured clothing and plain background:** avoid fully black clothes, keep at least 1 m clear behind the subject.
+6. **Tune disparity:** use the "Tuning SGBM" trackbars until the person and object are filled in, then run `measure.py --scale 1.0` for the final result.
+7. **Ground truth:** measure body height (state with or without shoes), object length, width, height, and distances right after recording, and fill in `ground_truth.json` before running `evaluate.py`.
+8. **Optional:** add 10 to 15 more calibration pairs to bring the stereo RMS below 0.5 px.
 
 ---
 
