@@ -1,0 +1,34 @@
+==============================================================================
+EVALUASI PENGUKURAN STEREO CAMERA
+==============================================================================
+Jumlah frame diukur: 76
+
+Ukuran          Estimasi     Asli   Err abs   Err rel     Std  n valid
+                    (cm)     (cm)      (cm)       (%)    (cm)         
+----------------------------------------------------------------------
+tinggi_orang       117.9    169.0     -51.1    -30.2%    3.66       45
+panjang_obj         59.1     25.0     +34.1   +136.4%   36.64       33
+lebar_obj           28.1      7.0     +21.1   +301.5%   21.59        9
+tinggi_obj          82.3     25.0     +57.3   +229.0%   43.30       64
+jarak_orang        314.4    200.0    +114.4    +57.2%   57.50       68
+jarak_obj          333.8    180.0    +153.8    +85.5%   13.10       64
+
+Rata-rata |error relatif|: 140.0%
+(Estimasi = median setelah outlier dibuang dengan aturan IQR; error = estimasi - asli.)
+
+ANALISIS KEMUNGKINAN SUMBER ERROR
+------------------------------------------------------------------------------
+- KALIBRASI: RMS stereo 0.53 px (cukup). Error sistematis kecil mungkin dari sini.
+- JARAK TERLALU JAUH: jarak_orang median 314 cm (> 300 cm). Error kedalaman tumbuh sebanding Z^2; dekatkan ke 1-2.5 m.
+- JARAK TERLALU JAUH: jarak_obj median 334 cm (> 300 cm). Error kedalaman tumbuh sebanding Z^2; dekatkan ke 1-2.5 m.
+- DISPARITY NOISE: simpangan antar frame > 4% pada panjang_obj, lebar_obj, tinggi_obj. Naikkan blockSize/uniqueness, pakai latar & pakaian bertekstur, atau tambah pencahayaan.
+- SEGMENTASI/DISPARITY: tinggi_orang hanya valid di 55 dari 76 frame -> segmentasi sering gagal; periksa ROI, background polos, atau gunakan --manual.
+- SEGMENTASI/DISPARITY: panjang_obj hanya valid di 33 dari 76 frame -> segmentasi sering gagal; periksa ROI, background polos, atau gunakan --manual.
+- SEGMENTASI/DISPARITY: lebar_obj hanya valid di 9 dari 76 frame -> segmentasi sering gagal; periksa ROI, background polos, atau gunakan --manual.
+- KEPALA/KAKI TERPOTONG: 13 dari 76 frame; mundur agar seluruh tubuh masuk frame.
+- TINGGI ORANG terlalu kecil: kemungkinan ujung kepala/rambut tidak punya disparity (rambut hitam/polos) atau kaki terhitung lebih tinggi dari lantai.
+- PANJANG_OBJ meleset > 10%: objek kecil sangat sensitif terhadap tepi mask (1-2 piksel meleset = beberapa mm-cm) dan resolusi; segmentasi objek mungkin kurang presisi atau objek tertutup tangan.
+- LEBAR_OBJ meleset > 10%: objek kecil sangat sensitif terhadap tepi mask (1-2 piksel meleset = beberapa mm-cm) dan resolusi; segmentasi objek mungkin kurang presisi atau objek tertutup tangan.
+- TINGGI_OBJ meleset > 10%: objek kecil sangat sensitif terhadap tepi mask (1-2 piksel meleset = beberapa mm-cm) dan resolusi; segmentasi objek mungkin kurang presisi atau objek tertutup tangan.
+- RESOLUSI: pengukuran dilakukan pada gambar yang diperkecil (default 960 px lebar) demi kecepatan; jalankan measure.py dengan --scale 1.0 untuk akurasi lebih tinggi (lebih lambat).
+
