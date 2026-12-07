@@ -315,10 +315,12 @@ def measure_person(mask, pts, plane):
     head_px = (int(np.median(xs[ht])), ytop)
     foot_px = (int(np.median(xs[ft])), ybot)
 
-    if foot is not None and plane is not None:
+    if plane is not None and head is not None:
         n, d = plane
-        foot = foot - (float(foot @ n) + d) * n   # turunkan ke permukaan lantai (sisa margin lantai)
-    height = None if clipped else dist3d(head, foot)
+        clipped = ytop <= 2
+        height = None if clipped else float(head @ n + d)
+    else:
+        height = None if clipped else dist3d(head, foot)
 
     allp = pts[ys, xs]
     v = np.all(np.isfinite(allp), axis=1)
@@ -462,7 +464,7 @@ def parse_box(s):
 
 def parse_args():
     p = argparse.ArgumentParser(description="Pengukuran subjek dan objek dengan stereo camera.")
-    p.add_argument("--video", required=True)
+    p.add_argument("--video", default="video_stereo.mp4")
     p.add_argument("--calib", default=CALIB_FILE)
     p.add_argument("--scale", default="auto", help="auto atau angka (mis. 0.5, 1.0): skala resolusi kerja")
     p.add_argument("--init-frame", type=int, default=15, help="frame untuk memilih ROI")
@@ -672,18 +674,23 @@ def main():
                     owin = expand_box(state["obj_box"], 0.35, Z.shape, 25)
                 omask = segment_object(hsv, Z, state["z_obj"], owin, state["ohist"])
                 if omask is not None:
-                    obj = measure_object(omask, pts)
-                    state["obj_box"] = cv2.boundingRect(omask)
-                    state["obj_lost"] = 0
-                    zm = np.nanmedian(Z[omask > 0])
-                    if np.isfinite(zm):
-                        state["z_obj"] = 0.6 * state["z_obj"] + 0.4 * float(zm)
-                    if obj is not None:
+                    cand = measure_object(omask, pts)
+                    zm = float(np.nanmedian(Z[omask > 0]))
+                    z_ref = state["z_person"]
+                    depth_ok = np.isfinite(zm) and (z_ref - 80.0) < zm < (z_ref + 5.0)
+                    size_ok = cand is not None and cand["panjang"] is not None and cand["panjang"] < 60.0
+                    if depth_ok and size_ok:
+                        obj = cand
+                        state["obj_box"] = cv2.boundingRect(omask)
+                        state["obj_lost"] = 0
+                        state["z_obj"] = 0.6 * state["z_obj"] + 0.4 * zm
                         res.update(panjang_obj=obj["panjang"], lebar_obj=obj["lebar"],
-                                   tinggi_obj=obj["tinggi"], jarak_obj=obj["dist"])
-                else:
+                                  tinggi_obj=obj["tinggi"], jarak_obj=obj["dist"])
+                if obj is None:
                     state["obj_lost"] += 1
-                    warns.append("objek tidak tersegmentasi")
+                    if state["obj_lost"] > 5:
+                        state["z_obj"] = state["z_person"] - 20.0   # cari ulang di depan badan
+                    warns.append("objek tidak valid / hilang")
 
                 vis_l = draw_overlay(wl, person, obj, warns,
                                      f"frame {frame_idx} | SGBM nd={params['num_disp']} bs={params['block']}")

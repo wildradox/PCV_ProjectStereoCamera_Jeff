@@ -1,118 +1,148 @@
 """
-camera.py - Membuka stereo camera (side-by-side) secara otomatis.
+camera.py - Buka kamera stereo.
 
-Dipakai oleh capture_calib.py dan record_video.py.
+Default ("auto"): dua kamera USB terpisah (indeks 1 dan 2) digabung jadi satu frame
+side-by-side. Kalau gagal, coba cari satu kamera stereo yang sudah side-by-side.
 
-Kenapa dibuat otomatis: indeks kamera berbeda-beda tiap laptop (webcam bawaan biasanya 0,
-stereo camera sering 1 atau 2), dan webcam sering membuka resolusi kecil kalau tidak
-diminta. Modul ini mencoba beberapa indeks/backend dan memilih yang benar-benar
-mengeluarkan frame side-by-side.
+Sumber yang didukung oleh open_camera():
+    "auto"        -> dual kamera DUAL_INDICES, fallback cari kamera side-by-side
+    "1,2"         -> dual kamera indeks 1 dan 2 (bebas, mis. "2,1" untuk tukar)
+    "1"           -> satu kamera yang sudah side-by-side
+    "video.mp4"   -> file video
 """
 
-import os
 import sys
 import cv2
+import numpy as np
 
-from utils import SBS_MIN_RATIO
+DUAL_INDICES = (1, 2)       # (kiri, kanan). Kalau tertukar, calibrate.py otomatis menanganinya.
+EYE_W, EYE_H = 1920, 1080   # resolusi tiap kamera
+FPS = 30
 
 
 def _backends():
-    """Daftar backend yang dicoba, berurutan. DSHOW dulu di Windows (paling cepat & stabil)."""
     if sys.platform.startswith("win"):
-        return [("DSHOW", cv2.CAP_DSHOW), ("MSMF", cv2.CAP_MSMF), ("ANY", cv2.CAP_ANY)]
+        return [cv2.CAP_DSHOW, cv2.CAP_MSMF]
     if sys.platform.startswith("linux"):
-        return [("V4L2", cv2.CAP_V4L2), ("ANY", cv2.CAP_ANY)]
-    return [("ANY", cv2.CAP_ANY)]
-
-
-def _try_open(index, backend, width, height, fps):
-    """Buka satu kamera, minta resolusi/MJPG, baca beberapa frame pemanasan."""
-    cap = cv2.VideoCapture(index, backend)
-    if not cap.isOpened():
-        cap.release()
-        return None, None
-    # MJPG wajib untuk resolusi besar: format mentah (YUY2) di USB sering
-    # dibatasi ke fps sangat rendah pada 3840x1080.
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    cap.set(cv2.CAP_PROP_FPS, fps)
-    frame = None
-    # Beberapa frame pertama sering hitam/kosong; buang agar exposure stabil
-    for _ in range(8):
-        ok, f = cap.read()
-        if ok and f is not None:
-            frame = f
-    if frame is None:
-        cap.release()
-        return None, None
-    return cap, frame
-
-
-def open_camera(source="auto", width=3840, height=1080, fps=30, verbose=True):
-    """
-    Buka sumber stereo.
-      source = "auto"      : cari kamera side-by-side di indeks 0-4
-      source = "1" / 1     : pakai indeks kamera tertentu
-      source = "video.mp4" : pakai file video
-
-    Mengembalikan (cap, label, (lebar_frame, tinggi_frame)).
-    """
-    src = str(source).strip()
-
-    # --- file video ---
-    if src.lower() != "auto" and not src.isdigit():
-        if not os.path.isfile(src):
-            raise FileNotFoundError(f"File video tidak ditemukan: {src}")
-        cap = cv2.VideoCapture(src)
+        return [cv2.CAP_V4L2, cv2.CAP_ANY]
+    return [cv2.CAP_ANY]
+def _open_one(index, w, h, fps=FPS):
+    """Buka satu kamera dengan MJPG + resolusi diminta. Return cap atau None."""
+    for be in _backends():
+        cap = cv2.VideoCapture(index, be)
         if not cap.isOpened():
-            raise IOError(f"Gagal membuka video: {src}")
-        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        return cap, src, (w, h)
+            cap.release()
+            continue
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))  # sebelum set ukuran
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+        cap.set(cv2.CAP_PROP_FPS, fps)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        cap.set(cv2.CAP_PROP_AUTOFOCUS, 0)   # fokus HARUS tetap, kalau tidak kalibrasi rusak
+        ok = False
+        for _ in range(30):                  # warm-up
+            ok, f = cap.read()
+        if ok and f is not None:
+            return cap
+        cap.release()
+    return None
 
-    explicit = src.isdigit()
-    indices = [int(src)] if explicit else list(range(0, 5))
-    best = None  # kandidat stereo tapi resolusi tidak persis seperti yang diminta
+class DualCamera:
+    """Dua kamera terpisah digabung menjadi satu frame side-by-side (kiri | kanan)."""
+    def __init__(self, cap_l, cap_r):
+        self.cap_l, self.cap_r = cap_l, cap_r
 
-    if verbose:
-        print(f"Mencari kamera (target {width}x{height})...")
+    def isOpened(self):
+        return self.cap_l.isOpened() and self.cap_r.isOpened()
 
-    for bname, bid in _backends():
-        for idx in indices:
-            cap, frame = _try_open(idx, bid, width, height, fps)
-            if cap is None:
-                continue
-            h, w = frame.shape[:2]
-            label = f"indeks {idx} ({bname})"
-            if verbose:
-                print(f"  kamera {label}: {w}x{h}")
-            stereo_ok = w >= SBS_MIN_RATIO * h
-            exact = (w == width and h == height)
+    def read(self):
+        # grab keduanya dulu supaya selisih waktu sekecil mungkin, baru decode
+        if not (self.cap_l.grab() and self.cap_r.grab()):
+            return False, None
+        ok1, a = self.cap_l.retrieve()
+        ok2, b = self.cap_r.retrieve()
+        if not (ok1 and ok2):
+            return False, None
+        if a.shape != b.shape:
+            b = cv2.resize(b, (a.shape[1], a.shape[0]))
+        return True, np.hstack([a, b])
 
-            if explicit or (stereo_ok and exact):
-                if best is not None:
-                    best[1].release()
-                if verbose and not exact:
-                    print(f"  PERINGATAN: resolusi {w}x{h}, bukan {width}x{height}.")
-                return cap, label, (w, h)
+    def get(self, prop):
+        v = self.cap_l.get(prop)
+        return 2 * v if prop == cv2.CAP_PROP_FRAME_WIDTH else v
 
-            if stereo_ok and (best is None or w > best[0]):
-                if best is not None:
-                    best[1].release()
-                best = (w, cap, label, (w, h))
-            else:
-                cap.release()
+    def set(self, prop, value):
+        if prop == cv2.CAP_PROP_FRAME_WIDTH:
+            value = value // 2
+        return self.cap_l.set(prop, value) and self.cap_r.set(prop, value)
 
-    if best is not None:
-        w, cap, label, size = best
-        if verbose:
-            print(f"  PERINGATAN: resolusi tertinggi yang tersedia {size[0]}x{size[1]} "
-                  f"(diminta {width}x{height}). Dipakai: kamera {label}.")
-        return cap, label, size
+    def release(self):
+        self.cap_l.release()
+        self.cap_r.release()
 
-    raise RuntimeError(
-        "Kamera stereo tidak ditemukan. Cek: (1) kabel USB tercolok, (2) tidak sedang "
-        "dipakai aplikasi lain (Zoom/Camera/OBS), (3) coba --source 0, 1, atau 2 secara "
-        "manual, (4) tutup program Python lain yang membuka kamera."
-    )
+
+def open_dual(i, j, eye_w=EYE_W, eye_h=EYE_H, fps=FPS):
+    cl = _open_one(i, eye_w, eye_h, fps)
+    if cl is None:
+        raise IOError(f"Kamera indeks {i} tidak bisa dibuka (tutup Zoom/OBS/Camera app).")
+    cr = _open_one(j, eye_w, eye_h, fps)
+    if cr is None:
+        cl.release()
+        raise IOError(f"Kamera indeks {j} tidak bisa dibuka (tutup Zoom/OBS/Camera app).")
+    cam = DualCamera(cl, cr)
+    ok, frame = cam.read()
+    if not ok:
+        cam.release()
+        raise IOError("Gagal membaca frame dari dua kamera.")
+    h, w2 = frame.shape[:2]
+    if (w2 // 2, h) != (eye_w, eye_h):
+        print(f"PERINGATAN: resolusi per kamera {w2 // 2}x{h}, bukan {eye_w}x{eye_h}. "
+              "Pakai resolusi yang sama untuk kalibrasi DAN rekam video.")
+    return cam, f"DUAL kamera {i}+{j}", (w2, h)
+
+
+def _open_single(index, width, height, fps=FPS):
+    cap = _open_one(index, width, height, fps)
+    if cap is None:
+        return None
+    ok, f = cap.read()
+    if not ok:
+        cap.release()
+        return None
+    h, w = f.shape[:2]
+    return cap, f"kamera {index}", (w, h)
+
+
+def open_camera(source="auto", width=3840, height=1080, fps=FPS):
+    """Return (cap, label, (W, H)) dengan W = lebar frame side-by-side."""
+    src = str(source).strip()
+    eye_w, eye_h = width // 2, height
+
+    if src.lower() == "auto":
+        try:
+            return open_dual(*DUAL_INDICES, eye_w, eye_h, fps)
+        except IOError as e:
+            print(f"Dual kamera gagal ({e}). Mencari kamera side-by-side...")
+        for idx in range(4):
+            r = _open_single(idx, width, height, fps)
+            if r and r[2][0] >= 1.8 * r[2][1]:
+                return r
+            if r:
+                r[0].release()
+        raise IOError("Tidak ada kamera stereo ditemukan.")
+
+    if "," in src:
+        i, j = [int(x) for x in src.split(",")]
+        return open_dual(i, j, eye_w, eye_h, fps)
+
+    if src.isdigit():
+        r = _open_single(int(src), width, height, fps)
+        if r is None:
+            raise IOError(f"Kamera indeks {src} tidak bisa dibuka.")
+        return r
+
+    cap = cv2.VideoCapture(src)
+    if not cap.isOpened():
+        raise IOError(f"File video tidak bisa dibuka: {src}")
+    return cap, f"video {src}", (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                                 int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))

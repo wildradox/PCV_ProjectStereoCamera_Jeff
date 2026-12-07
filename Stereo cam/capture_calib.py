@@ -13,7 +13,7 @@ Cara jalan:
 
 Tombol: SPASI = simpan (mode manual / paksa simpan), Q = selesai.
 
-Saran pengambilan (penting untuk RMS error kecil):
+Saran pengambilan (penting untu k RMS error kecil):
   - Minimal 20 pasang valid, ideal 25-30.
   - Papan harus datar dan kaku (tempel di kardus tebal/akrilik).
   - Variasikan: posisi (kiri/tengah/kanan, atas/tengah/bawah, termasuk dekat tepi frame),

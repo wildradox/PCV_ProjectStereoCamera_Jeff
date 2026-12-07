@@ -42,6 +42,7 @@ def parse_args():
     p.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
     p.add_argument("--fps", type=float, default=30.0)
     p.add_argument("--calib", default=CALIB_FILE)
+    p.add_argument("--write-fps", type=float, default=10.0, help="fps yang ditulis ke file")
     return p.parse_args()
 
 
@@ -95,7 +96,8 @@ def main():
     print(f"Perkiraan fps kamera: {fps_est:.1f}")
 
     h, w = frame.shape[:2]
-    writer = cv2.VideoWriter(args.out, cv2.VideoWriter_fourcc(*"mp4v"), fps_est, (w, h))
+    
+    writer = cv2.VideoWriter(args.out, cv2.VideoWriter_fourcc(*"mp4v"), args.write_fps, (w, h))
     if not writer.isOpened():
         raise IOError(f"Gagal membuat file video: {args.out}")
 
