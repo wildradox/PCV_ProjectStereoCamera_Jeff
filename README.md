@@ -1,143 +1,144 @@
-# StereoMeasure - Subject and Object Size Measurement with a Stereo Camera
+# StereoMeasure: Mengukur Tinggi Orang dan Ukuran Benda dengan Stereo Camera
 
-A computer vision program that measures the **real-world size (in centimeters)** of a person and of an object they are holding, using a video recorded by a **self-calibrated stereo camera rig**. Built with **Python**, **OpenCV**, and **NumPy** only.
+Program computer vision untuk mengukur **ukuran asli (dalam cm)** seseorang dan benda yang dipegangnya dari video yang direkam dengan **rig stereo camera yang dikalibrasi sendiri**. Dibuat hanya dengan **Python**, **OpenCV**, dan **NumPy**.
 
 ---
 
-## Table of Contents
-1. [Project Description](#project-description)
-2. [Hardware Setup](#hardware-setup)
-3. [Workflow & Interaction](#workflow--interaction)
-4. [How to Run the Project](#how-to-run-the-project)
-5. [Repeating the Experiment Without Re-queuing for the Camera](#repeating-the-experiment-without-re-queuing-for-the-camera)
-6. [Project Structure](#project-structure)
-7. [Theory: How Stereo Measurement Works](#theory-how-stereo-measurement-works)
+## Daftar Isi
+1. [Deskripsi Proyek](#deskripsi-proyek)
+2. [Setup Hardware](#setup-hardware)
+3. [Alur Kerja](#alur-kerja)
+4. [Cara Menjalankan](#cara-menjalankan)
+5. [Mengulang Eksperimen Tanpa Antre Kamera Lagi](#mengulang-eksperimen-tanpa-antre-kamera-lagi)
+6. [Struktur Proyek](#struktur-proyek)
+7. [Teori: Cara Kerja Pengukuran Stereo](#teori-cara-kerja-pengukuran-stereo)
 8. [Output](#output)
-9. [Results & Evaluation](#results--evaluation)
-10. [Discussion](#discussion)
-11. [Limitations](#limitations)
-12. [Troubleshooting](#troubleshooting)
+9. [Hasil dan Evaluasi](#hasil-dan-evaluasi)
+10. [Pembahasan](#pembahasan)
+11. [Rencana Eksperimen 2](#rencana-eksperimen-2)
+12. [Keterbatasan](#keterbatasan)
+13. [Troubleshooting](#troubleshooting)
 
 ---
 
-## Project Description
-**StereoMeasure** takes a side-by-side stereo video (left | right, 3840x1080) in which a person stands in front of the camera holding one object, and reports:
+## Deskripsi Proyek
+**StereoMeasure** membaca video stereo *side-by-side* (kiri | kanan, 3840x1080) berisi seseorang yang berdiri di depan kamera sambil memegang satu benda, lalu menghitung:
 
-* **Subject:** the height of the person.
-* **Held object:** length, width, and height (as far as the camera can see).
-* **Distance:** the distance from the camera to the person and to the object.
+* **Subjek:** tinggi badan orang tersebut.
+* **Benda yang dipegang:** panjang, lebar, dan tinggi (sebatas yang terlihat kamera).
+* **Jarak:** jarak kamera ke orang dan ke benda.
 
-What makes this project unique is that nothing is taken from a camera vendor: the camera rig is **calibrated by ourselves with a chessboard**, the images are **rectified** from that calibration, and every centimeter in the final result comes from **disparity and triangulation**, not from a pixel-to-cm guess. The result is then compared against manual measurements (ground truth) to evaluate the error.
+Yang membedakan proyek ini: tidak ada data apa pun dari pabrikan kamera. Rig dikalibrasi sendiri pakai chessboard, gambarnya di-*rectify* dari hasil kalibrasi itu, dan semua angka cm di hasil akhir diturunkan dari **disparity dan triangulasi**, bukan tebakan rasio piksel ke cm. Hasilnya lalu dibandingkan dengan ukuran asli yang diukur manual (ground truth) untuk menghitung error.
 
-Project constraints:
-* Camera: a stereo rig made of two USB cameras (device indices 1 and 2 on the recording laptop), mounted rigidly side by side and merged into one side-by-side frame by `camera.py`.
-* Calibration: done by ourselves using a chessboard (10x7 squares, 9x6 inner corners, **25 mm per square**).
-* Video: recorded by ourselves, holding one object whose real size can be measured.
-* Libraries: OpenCV and NumPy only (plus Python standard modules).
-* Input: video, not photos.
+Batasan proyek:
+* Kamera: dua kamera USB (indeks perangkat 1 dan 2 di laptop perekam) yang dipasang kaku berdampingan, lalu digabung jadi satu frame side-by-side oleh `camera.py`.
+* Kalibrasi: dilakukan sendiri dengan chessboard (10x7 kotak, 9x6 sudut dalam, **25 mm per kotak**).
+* Video: direkam sendiri, memegang satu benda yang ukuran aslinya bisa diukur.
+* Library: hanya OpenCV dan NumPy (ditambah modul standar Python).
+* Input: video, bukan foto.
 
 ---
 
-## Hardware Setup
+## Setup Hardware
 
-| Item | Value |
+| Item | Nilai |
 |------|-------|
-| Cameras | Two separate USB cameras (both can deliver up to 3840x2160, but are operated at 1920x1080) |
-| Device indices | 1 = left, 2 = right (`DUAL_INDICES` in `camera.py`). If the sides are swapped, `calibrate.py` detects it and stores `swap = 1` |
-| Per-camera mode | 1920x1080, MJPG, 30 fps requested |
-| Merged frame | 3840x1080 (`np.hstack` of left and right) |
-| Baseline | about 10.9 cm (measured by calibration, see Results) |
-| Mounting | Both cameras fixed on one rigid bar. **Any movement after calibration invalidates it** |
-| Focus | Autofocus is switched off by the code (best effort). Do not change focus or zoom during a session |
-| USB | Two different USB ports, directly on the laptop (no hub). Close Zoom, OBS, and the Camera app |
-| Synchronization | **None in hardware.** `camera.py` calls `grab()` on both cameras first and then `retrieve()`, which keeps the time difference small, but the subject must stand still |
+| Kamera | Dua kamera USB terpisah (sebenarnya bisa sampai 3840x2160, tapi dipakai di 1920x1080) |
+| Indeks perangkat | 1 = kiri, 2 = kanan (`DUAL_INDICES` di `camera.py`). Kalau sisinya tertukar, `calibrate.py` mendeteksinya dan menyimpan `swap = 1` |
+| Mode per kamera | 1920x1080, MJPG, minta 30 fps |
+| Frame gabungan | 3840x1080 (`np.hstack` kiri dan kanan) |
+| Baseline | sekitar 10,9 cm (hasil kalibrasi, lihat bagian Hasil) |
+| Pemasangan | Kedua kamera ditempel pada satu batang yang kaku. **Kamera bergeser sedikit saja setelah kalibrasi, kalibrasinya tidak berlaku lagi** |
+| Fokus | Autofocus dimatikan lewat kode (usaha terbaik). Jangan ubah fokus atau zoom selama sesi |
+| USB | Dua port USB berbeda, langsung ke laptop (jangan lewat hub). Tutup Zoom, OBS, dan aplikasi Camera |
+| Sinkronisasi | **Tidak ada sinkronisasi hardware.** `camera.py` memanggil `grab()` di kedua kamera dulu baru `retrieve()` supaya selisih waktunya kecil, tapi subjek tetap harus diam |
 
 ---
 
-## Workflow & Interaction
-The project is split into small scripts, one per task. All of them share the settings in `utils.py` and are run in this order:
+## Alur Kerja
+Proyek dipecah jadi beberapa skrip kecil, satu skrip satu tugas. Semuanya memakai pengaturan di `utils.py` dan dijalankan berurutan:
 
-1. **Capture Calibration Images** (`capture_calib.py`)
-   * Hold the chessboard with both hands in front of the camera and stay still for a moment.
-   * The program saves a pair automatically when the board is detected in the left AND right image, is still, and is in a different pose from the last saved pair.
-   * On-screen hints ("Saran") tell which positions and tilts are still missing.
-   * Press **`SPACE`** to force a save (manual mode), **`Q`** to finish.
-2. **Calibrate** (`calibrate.py`)
-   * Calibrates the left camera, the right camera, then the stereo pair, and computes the rectification. Result is saved to `calib.npz`.
-3. **Record Video** (`record_video.py`)
-   * Stand upright in the center, **head to feet inside the rectified image**, with a plain background. The required distance depends on the rectified focal length (see [Error Propagation and Field of View](#7-error-propagation-and-field-of-view)). With the current calibration (`--alpha 0`) this means about 3.3 - 3.5 m for a 170 cm person.
-   * Stand still. Hold the object in front of the chest, longest side facing the camera, not covered by the hand.
-   * Press **`Q`** to stop the recording early.
-4. **Rectification Proof** (`rectify_demo.py`)
-   * Shows that the same point lies on the same row in both images.
-5. **Measure** (`measure.py`)
-   * Draw a box (ROI) around the person (head to feet), then around the object, on the first frame.
-   * **`SPACE`** = pause, **`S`** = screenshot, **`Q`** = quit.
-   * A **"Tuning SGBM"** window provides trackbars to change the disparity parameters in real time.
-   * `--manual` mode lets you click points by hand if automatic segmentation fails.
-6. **Evaluate** (`evaluate.py`)
-   * Compares the program result with the real size written in `ground_truth.json`.
+1. **Ambil gambar kalibrasi** (`capture_calib.py`)
+   * Pegang chessboard dengan dua tangan di depan kamera, lalu diam sebentar.
+   * Pasangan gambar disimpan otomatis kalau papan terdeteksi di gambar kiri DAN kanan, tidak bergerak, dan posenya berbeda dari pasangan yang disimpan sebelumnya.
+   * Petunjuk di layar ("Saran") memberi tahu posisi dan kemiringan mana yang masih kurang.
+   * Tekan **`SPACE`** untuk menyimpan paksa (mode manual), **`Q`** untuk selesai.
+2. **Kalibrasi** (`calibrate.py`)
+   * Mengkalibrasi kamera kiri, kamera kanan, lalu pasangan stereonya, dan menghitung rectification. Hasil disimpan di `calib.npz`.
+3. **Rekam video** (`record_video.py`)
+   * Berdiri tegak di tengah, **kepala sampai kaki harus masuk di gambar hasil rectify**, dengan latar polos. Jarak yang dibutuhkan bergantung pada focal length hasil rectify (lihat [Error Propagation dan Field of View](#7-error-propagation-dan-field-of-view)). Dengan kalibrasi sekarang (`--alpha 0`), artinya sekitar 3,3 sampai 3,5 m untuk orang setinggi 170 cm.
+   * Berdiri diam. Pegang benda di depan dada, sisi terpanjang menghadap kamera, jangan tertutup tangan.
+   * Tekan **`Q`** untuk menghentikan rekaman lebih awal.
+4. **Bukti rectification** (`rectify_demo.py`)
+   * Menunjukkan bahwa titik yang sama berada di baris yang sama pada kedua gambar.
+5. **Ukur** (`measure.py`)
+   * Gambar kotak (ROI) mengelilingi orang (kepala sampai kaki), lalu mengelilingi benda, pada frame pertama.
+   * **`SPACE`** = jeda, **`S`** = screenshot, **`Q`** = keluar.
+   * Jendela **"Tuning SGBM"** punya trackbar untuk mengubah parameter disparity secara langsung.
+   * Mode `--manual` memungkinkan klik titik sendiri kalau segmentasi otomatis gagal.
+6. **Evaluasi** (`evaluate.py`)
+   * Membandingkan hasil program dengan ukuran asli di `ground_truth.json`.
 
-> Important: after calibration starts, do **not** change the focus, zoom, resolution, or position of either camera until the video is recorded. Any change invalidates the calibration.
+> Penting: setelah kalibrasi dimulai, **jangan** ubah fokus, zoom, resolusi, atau posisi kamera sampai video selesai direkam. Perubahan apa pun membuat kalibrasi tidak valid.
 
 ---
 
-## How to Run the Project
+## Cara Menjalankan
 
-### Prerequisites
-Make sure you have **Python 3.8+** installed. You will need:
-* `opencv-python` (video capture, calibration, rectification, disparity)
-* `numpy` (matrix and mathematical operations)
+### Prasyarat
+Pastikan **Python 3.8+** sudah terpasang. Library yang dibutuhkan:
+* `opencv-python` (capture video, kalibrasi, rectification, disparity)
+* `numpy` (operasi matriks dan matematika)
 
-### Installation Steps
-1. Download or clone the repository containing all scripts.
-2. Open a terminal inside the project directory. Keep the project folder outside cloud-synced folders (for example `C:\stereo`), because writing large videos into a synced folder can slow down recording.
-3. Install the dependencies:
+### Langkah Instalasi
+1. Unduh atau clone repositori yang berisi semua skrip.
+2. Buka terminal di folder proyek. Sebaiknya simpan folder proyek di luar folder yang disinkronkan cloud (misalnya `C:\stereo`), karena menulis video besar ke folder yang disinkronkan bisa memperlambat perekaman. Folder OneDrive termasuk yang sering bikin masalah.
+3. Pasang dependensi:
    ```bash
    pip install opencv-python numpy
    ```
-4. Make sure `utils.py` is in the same folder as the other scripts.
-5. Measure one printed square with a ruler. If it is not 25 mm, edit `SQUARE_SIZE_MM` in `utils.py`.
+4. Pastikan `utils.py` ada di folder yang sama dengan skrip lain.
+5. Ukur satu kotak chessboard yang sudah dicetak dengan penggaris. Kalau bukan 25 mm, ubah `SQUARE_SIZE_MM` di `utils.py`.
 
-### Running Step by Step
-Run every script **from the terminal with its arguments**. The Run/Debug button of an editor passes no arguments, and `measure.py` requires `--video`.
+### Menjalankan Step by Step
+Jalankan setiap skrip **dari terminal lengkap dengan argumennya**. Tombol Run/Debug di editor tidak mengirim argumen, padahal `measure.py` butuh `--video`.
 
 ```bash
-# 1. Capture chessboard pairs (aim for 25-30 pairs, varied position, distance, and tilt)
+# 1. Ambil pasangan chessboard (target 25-30 pasang, variasikan posisi, jarak, dan kemiringan)
 python capture_calib.py
 
-# 2. Calibrate (target: all RMS < 0.5 px; 0.5-1.0 is usable; > 1.0 means redo step 1)
-#    --alpha 1.0 keeps more of the field of view (recommended, see Error Propagation)
+# 2. Kalibrasi (target: semua RMS < 0.5 px; 0.5-1.0 masih bisa dipakai; > 1.0 berarti ulangi langkah 1)
+#    --alpha 1.0 mempertahankan lebih banyak field of view (disarankan, lihat Error Propagation)
 python calibrate.py --alpha 1.0
 
-# 3. Record the measurement video
+# 3. Rekam video pengukuran
 python record_video.py --duration 15 --countdown 5 --out video_stereo.mp4
 
-# 4. Rectification proof
+# 4. Bukti rectification
 python rectify_demo.py --video video_stereo.mp4 --frame 60
 
-# 5. Measure
+# 5. Ukur
 python measure.py --video video_stereo.mp4
 
-# 6. Evaluate (fill ground_truth.json first)
+# 6. Evaluasi (isi ground_truth.json dulu)
 python evaluate.py
 ```
 
-### Useful Options
+### Opsi Tambahan
 ```bash
-python capture_calib.py --manual                 # save only when SPACE is pressed
-python capture_calib.py --video recording.mp4    # capture from a video file instead of the cameras
-python calibrate.py --alpha 1.0                  # keep the full field of view (black borders)
-python calibrate.py --full-distortion            # free k3, for very wide lenses
-python measure.py --video video_stereo.mp4 --scale 1.0   # full resolution, slower, more accurate
-python measure.py --video video_stereo.mp4 --manual      # click points manually
+python capture_calib.py --manual                 # simpan hanya saat SPACE ditekan
+python capture_calib.py --video recording.mp4    # ambil dari file video, bukan kamera
+python calibrate.py --alpha 1.0                  # pertahankan seluruh field of view (ada border hitam)
+python calibrate.py --full-distortion            # bebaskan k3, untuk lensa sangat lebar
+python measure.py --video video_stereo.mp4 --scale 1.0   # resolusi penuh, lebih lambat, lebih akurat
+python measure.py --video video_stereo.mp4 --manual      # klik titik secara manual
 python measure.py --video video_stereo.mp4 --person-roi 300,40,260,480 --object-roi 420,200,60,120 --no-show
 ```
 
-The camera source defaults to `auto`, which opens the two cameras listed in `DUAL_INDICES` (`camera.py`). To use other indices, edit `DUAL_INDICES`. `--source 1` opens a single camera that already outputs a side-by-side frame.
+Sumber kamera default-nya `auto`, yaitu membuka dua kamera yang tercantum di `DUAL_INDICES` (`camera.py`). Untuk memakai indeks lain, ubah `DUAL_INDICES`. `--source 1` membuka satu kamera yang sudah menghasilkan frame side-by-side.
 
-### Ground Truth Format
-`ground_truth.json` (all in cm). **Delete every line you do not have a valid real value for**, because `evaluate.py` compares each key it finds. For a recording without a held object, keep only the person keys.
+### Format Ground Truth
+`ground_truth.json` (semua dalam cm). **Hapus setiap baris yang tidak punya nilai asli yang valid**, karena `evaluate.py` membandingkan setiap key yang ditemukannya. Untuk rekaman tanpa benda yang dipegang, sisakan key orang saja.
 
 ```json
 {
@@ -152,61 +153,61 @@ The camera source defaults to `auto`, which opens the two cameras listed in `DUA
 
 ---
 
-## Repeating the Experiment Without Re-queuing for the Camera
-The camera is shared, so all steps that need it must be finished in **one session**. The rule: test everything at home, do every camera step in one sitting, check each result before moving on, and release the camera only after all checkpoints pass.
+## Mengulang Eksperimen Tanpa Antre Kamera Lagi
+Kamera dipakai bergantian, jadi semua langkah yang butuh kamera harus selesai dalam **satu sesi**. Aturannya: uji semuanya di rumah, kerjakan semua langkah kamera sekaligus, cek hasil tiap langkah sebelum lanjut, dan baru kembalikan kamera setelah semua checkpoint lolos.
 
-### Before the session (at home)
-1. Run `rectify_demo.py`, `measure.py`, and `evaluate.py` on the existing `calib.npz` and videos. Fix every error now.
-2. Measure one printed chessboard square with a ruler and set `SQUARE_SIZE_MM`.
-3. Prepare: a flat and rigid chessboard, a tape measure, masking tape to mark floor distances, a rigid bar for the two cameras, an object whose length, width, and height are measured, and a USB drive.
+### Sebelum sesi (di rumah)
+1. Jalankan `rectify_demo.py`, `measure.py`, dan `evaluate.py` pada `calib.npz` dan video yang sudah ada. Perbaiki semua error sekarang.
+2. Ukur satu kotak chessboard dengan penggaris dan atur `SQUARE_SIZE_MM`.
+3. Siapkan: chessboard yang datar dan kaku, meteran, lakban kertas untuk menandai jarak di lantai, batang kaku untuk dua kamera, benda yang panjang, lebar, dan tingginya sudah diukur, serta flashdisk.
 
-### During the session
+### Selama sesi
 
-| # | Step | Command | Checkpoint (must pass before continuing) |
-|---|------|---------|-------------------------------------------|
-| 1 | Mount cameras, as parallel as possible, and measure lens-to-lens distance with a ruler | - | Distance written down. Cameras are not touched again |
-| 2 | Test both cameras | `python capture_calib.py --manual` | Two sharp images, no focus hunting |
-| 3 | Capture calibration pairs | `python capture_calib.py` | At least 25 pairs, all pose hints satisfied |
-| 4 | Calibrate | `python calibrate.py --alpha 1.0` | RMS < 0.5 px (max 1.0), at least 20 pairs used, mean row difference < 0.5 px, baseline within 5 mm of the ruler, no zoom warning |
-| 5 | Measure ground truth with the tape measure | - | `ground_truth.json` filled (person height, object sizes, distances) |
-| 6 | Test recording | `python record_video.py --duration 3 --countdown 3 --out test.mp4`, then `python rectify_demo.py --video test.mp4 --frame 30` | Head and feet are fully inside the rectified image |
-| 7 | Real recordings, at least 3 takes with different file names | `python record_video.py --duration 15 --countdown 5 --out take1.mp4` | Person completely still, no frame read errors |
-| 8 | Validate on site | `rectify_demo.py`, `measure.py`, `evaluate.py` on `take1.mp4` | Median row difference < 1 px, plausible sizes |
+| # | Langkah | Perintah | Checkpoint (harus lolos sebelum lanjut) |
+|---|---------|----------|------------------------------------------|
+| 1 | Pasang kamera sesejajar mungkin, ukur jarak antar lensa dengan penggaris | - | Jarak sudah dicatat. Kamera tidak disentuh lagi |
+| 2 | Tes kedua kamera | `python capture_calib.py --manual` | Dua gambar tajam, fokus tidak bolak-balik |
+| 3 | Ambil pasangan gambar kalibrasi | `python capture_calib.py` | Minimal 25 pasang, semua saran pose terpenuhi |
+| 4 | Kalibrasi | `python calibrate.py --alpha 1.0` | RMS < 0.5 px (maks 1.0), minimal 20 pasang terpakai, selisih baris rata-rata < 0.5 px, baseline selisih maksimal 5 mm dari penggaris, tidak ada peringatan zoom |
+| 5 | Ukur ground truth dengan meteran | - | `ground_truth.json` terisi (tinggi orang, ukuran benda, jarak) |
+| 6 | Rekaman uji | `python record_video.py --duration 3 --countdown 3 --out test.mp4`, lalu `python rectify_demo.py --video test.mp4 --frame 30` | Kepala dan kaki sepenuhnya masuk di gambar rectify |
+| 7 | Rekaman sungguhan, minimal 3 take dengan nama file berbeda | `python record_video.py --duration 15 --countdown 5 --out take1.mp4` | Orang benar-benar diam, tidak ada error baca frame |
+| 8 | Validasi di tempat | `rectify_demo.py`, `measure.py`, `evaluate.py` pada `take1.mp4` | Median selisih baris < 1 px, ukuran masuk akal |
 
-If any checkpoint fails, repeat that step immediately while the cameras are still mounted.
+Kalau ada checkpoint yang gagal, ulangi langkah itu saat itu juga selagi kamera masih terpasang.
 
-### After the session
-Back up `calib.npz`, `calib_images/`, all videos, `ground_truth.json`, `rectified_proof.png`, `before_rectification.png`, `hasil_evaluasi.txt`, and the terminal output of `calibrate.py`.
+### Setelah sesi
+Backup `calib.npz`, `calib_images/`, semua video, `ground_truth.json`, `rectified_proof.png`, `before_rectification.png`, `hasil_evaluasi.txt`, dan output terminal dari `calibrate.py`.
 
 ---
 
-## Project Structure
+## Struktur Proyek
 ```
 .
-├── utils.py            # shared configuration and helper functions
-├── camera.py           # opens the two USB cameras (or one side-by-side camera) as one frame
-├── cek_kamera.py       # optional helper: lists the resolution each camera index delivers and saves a snapshot
-├── capture_calib.py    # capture chessboard image pairs (auto mode)
-├── calibrate.py        # left, right, stereo calibration and stereoRectify
-├── record_video.py     # record side-by-side stereo video
-├── rectify_demo.py     # rectification proof
-├── measure.py          # disparity, distance, and measurement
-├── evaluate.py         # comparison with ground truth
-├── ground_truth.json   # real sizes measured manually (cm)
+├── utils.py            # konfigurasi bersama dan fungsi bantu
+├── camera.py           # membuka dua kamera USB (atau satu kamera side-by-side) jadi satu frame
+├── cek_kamera.py       # helper opsional: menampilkan resolusi tiap indeks kamera dan menyimpan snapshot
+├── capture_calib.py    # ambil pasangan gambar chessboard (mode otomatis)
+├── calibrate.py        # kalibrasi kiri, kanan, stereo, dan stereoRectify
+├── record_video.py     # rekam video stereo side-by-side
+├── rectify_demo.py     # bukti rectification
+├── measure.py          # disparity, jarak, dan pengukuran
+├── evaluate.py         # perbandingan dengan ground truth
+├── ground_truth.json   # ukuran asli hasil ukur manual (cm)
 ├── calib_images/
 │   ├── left/
 │   └── right/
-└── calib.npz           # output of calibrate.py
+└── calib.npz           # output calibrate.py
 ```
 
 ---
 
-## Theory: How Stereo Measurement Works
+## Teori: Cara Kerja Pengukuran Stereo
 
-The pipeline connects low-level camera geometry with high-level measurement logic. Here is the technical breakdown:
+Pipeline ini menghubungkan geometri kamera tingkat dasar dengan logika pengukuran. Rinciannya:
 
-### 1. Pinhole Camera Model & Calibration
-* **The Theory:** A 3D point (X, Y, Z) in camera coordinates is projected to a pixel (u, v) through the intrinsic matrix K:
+### 1. Model Kamera Pinhole dan Kalibrasi
+* **Teori:** Titik 3D (X, Y, Z) dalam koordinat kamera diproyeksikan ke piksel (u, v) lewat matriks intrinsik K:
 
   ```
   s * [u, v, 1]^T = K * [X, Y, Z]^T
@@ -215,334 +216,337 @@ The pipeline connects low-level camera geometry with high-level measurement logi
       |  0 fy  cy |
       |  0  0   1 |
   ```
-  `fx, fy` are the focal lengths in pixels and `(cx, cy)` is the optical center. Real lenses also add distortion, modeled by radial coefficients `k1, k2, k3` and tangential coefficients `p1, p2`.
-* **Implementation:** The 3D corner positions of the chessboard are known from the square size (25 mm, plane Z = 0). The 2D corners are detected with `cv2.findChessboardCorners` and refined with `cv2.cornerSubPix`. `cv2.calibrateCamera` then minimizes the **reprojection error** (distance between detected corners and corners re-projected by the model). The RMS of this error is the quality score. `k3` is fixed by default (`CALIB_FIX_K3`) because with only 20-30 images it tends to overfit and bends the image borders.
+  `fx, fy` adalah focal length dalam piksel dan `(cx, cy)` adalah titik pusat optik. Lensa asli juga punya distorsi, dimodelkan dengan koefisien radial `k1, k2, k3` dan tangensial `p1, p2`.
+* **Implementasi:** Posisi 3D sudut chessboard sudah diketahui dari ukuran kotak (25 mm, bidang Z = 0). Sudut 2D dideteksi dengan `cv2.findChessboardCorners` dan dihaluskan dengan `cv2.cornerSubPix`. Lalu `cv2.calibrateCamera` meminimalkan **reprojection error** (jarak antara sudut yang terdeteksi dan sudut hasil proyeksi ulang model). RMS dari error ini jadi skor kualitasnya. `k3` dikunci secara default (`CALIB_FIX_K3`) karena dengan hanya 20-30 gambar, `k3` cenderung overfit dan membengkokkan tepi gambar.
 
-### 2. Stereo Calibration
-* **The Theory:** The pose of the right camera relative to the left camera is described by a rotation R and a translation T:
+### 2. Kalibrasi Stereo
+* **Teori:** Posisi kamera kanan relatif terhadap kamera kiri dinyatakan dengan rotasi R dan translasi T:
 
   ```
-  X_right = R * X_left + T
+  X_kanan = R * X_kiri + T
   ```
-  The norm of T is the **baseline** B (distance between the two lens centers).
-* **Implementation:** `cv2.stereoCalibrate` estimates R and T from the same chessboard pairs, with `CALIB_FIX_INTRINSIC` so the intrinsics of each camera (already well estimated from many images) are not disturbed. Since the squares are in mm, T is in mm. If the left and right sides are swapped (T[0] > 0), `calibrate.py` swaps them automatically and stores `swap = 1`.
+  Norma T adalah **baseline** B (jarak antar pusat lensa).
+* **Implementasi:** `cv2.stereoCalibrate` memperkirakan R dan T dari pasangan chessboard yang sama, dengan `CALIB_FIX_INTRINSIC` supaya intrinsik tiap kamera (yang sudah diestimasi baik dari banyak gambar) tidak ikut terganggu. Karena ukuran kotak dalam mm, T juga dalam mm. Kalau sisi kiri dan kanan tertukar (T[0] > 0), `calibrate.py` menukarnya otomatis dan menyimpan `swap = 1`.
 
-### 3. Rectification & Epipolar Geometry
-* **The Theory:** A point in the left image corresponds to a point on a line (the epipolar line) in the right image. For cameras that are not perfectly aligned, this line is tilted, so the search for correspondence is 2D and expensive. Rectification rotates both views so that their image planes become parallel and coplanar, which makes every epipolar line **horizontal**. The same physical point then lies on the **same row (y)** in both images, and matching only needs a 1D search along that row.
-* **Implementation:** `cv2.stereoRectify` returns R1, R2, P1, P2, and Q. `cv2.initUndistortRectifyMap` and `cv2.remap` warp every frame. The proof is quantitative:
-  * `calibrate.py`: row difference of the chessboard corners after rectification.
-  * `rectify_demo.py`: left-right ORB feature matching, then the median of `|y_left - y_right|` before vs after rectification (target: below 1 px after). Green horizontal lines every 40 px are drawn for visual proof.
-* **Side effect:** when the two cameras are toed in, rectification rotates the views back to parallel, which crops the image and increases the focal length. `--alpha 0` crops every invalid pixel (largest zoom), `--alpha 1.0` keeps every pixel (smallest zoom, black borders).
+### 3. Rectification dan Epipolar Geometry
+* **Teori:** Titik di gambar kiri berpasangan dengan titik di sepanjang sebuah garis (garis epipolar) di gambar kanan. Untuk kamera yang tidak sejajar sempurna, garis ini miring, sehingga pencarian korespondensi jadi 2D dan mahal. Rectification memutar kedua pandangan sehingga bidang gambarnya sejajar dan sebidang, yang membuat semua garis epipolar **horizontal**. Titik fisik yang sama lalu berada di **baris (y) yang sama** di kedua gambar, dan pencocokan cukup 1D di sepanjang baris itu.
+* **Implementasi:** `cv2.stereoRectify` menghasilkan R1, R2, P1, P2, dan Q. `cv2.initUndistortRectifyMap` dan `cv2.remap` melakukan warp tiap frame. Buktinya dibuat kuantitatif:
+  * `calibrate.py`: selisih baris sudut chessboard setelah rectification.
+  * `rectify_demo.py`: pencocokan fitur ORB kiri-kanan, lalu median `|y_kiri - y_kanan|` sebelum vs sesudah (target: di bawah 1 px sesudahnya). Garis hijau horizontal tiap 40 px digambar sebagai bukti visual.
+* **Efek samping:** kalau kedua kamera sedikit menghadap ke dalam (*toed in*), rectification memutar pandangan kembali ke posisi sejajar, yang memotong gambar dan memperbesar focal length. `--alpha 0` memotong semua piksel tidak valid (zoom terbesar), `--alpha 1.0` mempertahankan semua piksel (zoom terkecil, ada border hitam).
 
 ### 4. Disparity (Stereo Matching)
-* **The Theory:** After rectification, the same 3D point appears at `(x_L, y)` in the left image and `(x_R, y)` in the right image. The difference is the disparity:
+* **Teori:** Setelah rectification, titik 3D yang sama muncul di `(x_L, y)` pada gambar kiri dan `(x_R, y)` pada gambar kanan. Selisihnya adalah disparity:
 
   ```
   d = x_L - x_R
   ```
-  Near objects have large disparity, far objects have small disparity.
-* **Implementation:** `cv2.StereoSGBM` (Semi-Global Block Matching) matches blocks along each row and adds smoothness penalties (P1, P2) so neighboring pixels get consistent disparity. Main parameters are `numDisparities`, `blockSize`, `uniquenessRatio`, and `speckleWindowSize`. The result is smoothed with a median blur.
+  Objek dekat punya disparity besar, objek jauh punya disparity kecil.
+* **Implementasi:** `cv2.StereoSGBM` (Semi-Global Block Matching) mencocokkan blok di sepanjang baris dan menambahkan penalti kehalusan (P1, P2) supaya piksel bertetangga punya disparity yang konsisten. Parameter utamanya `numDisparities`, `blockSize`, `uniquenessRatio`, dan `speckleWindowSize`. Hasilnya dihaluskan dengan median blur.
 
-### 5. Disparity to Distance and 3D Coordinates
-* **The Theory:** From similar triangles in a parallel stereo setup:
+### 5. Dari Disparity ke Jarak dan Koordinat 3D
+* **Teori:** Dari segitiga sebangun pada susunan stereo yang sejajar:
 
   ```
   Z = f * B / d
   X = (x - cx) * Z / f
   Y = (y - cy) * Z / f
   ```
-  `Z` is the distance to the camera, `f` is the focal length after rectification (pixels), `B` is the baseline, and `d` is the disparity.
-* **Implementation:** The matrix Q from `stereoRectify` and `cv2.reprojectImageTo3D` convert the disparity map into an (X, Y, Z) map for every pixel (in mm, then converted to cm).
+  `Z` adalah jarak ke kamera, `f` adalah focal length setelah rectification (piksel), `B` adalah baseline, dan `d` adalah disparity.
+* **Implementasi:** Matriks Q dari `stereoRectify` dan `cv2.reprojectImageTo3D` mengubah peta disparity jadi peta (X, Y, Z) untuk setiap piksel (dalam mm, lalu dikonversi ke cm). Program mengecek konsistensinya: selisih median antara Z dari rumus `f*B/d` dan Z dari reproject Q adalah 0,000 cm, jadi keduanya sama.
 
-### 6. Real-World Measurement
-* **The Theory:** Since every pixel now has a 3D coordinate in cm, a physical size is simply the Euclidean distance between two 3D points:
+### 6. Pengukuran Ukuran Asli
+* **Teori:** Karena setiap piksel sudah punya koordinat 3D dalam cm, ukuran fisik tinggal jarak Euclidean antara dua titik 3D:
 
   ```
-  length = sqrt( (X1-X2)^2 + (Y1-Y2)^2 + (Z1-Z2)^2 )
+  panjang = sqrt( (X1-X2)^2 + (Y1-Y2)^2 + (Z1-Z2)^2 )
   ```
-  Using 3D distance (instead of raw pixel differences) makes the result independent of how far the subject stands from the camera.
-* **Implementation:**
-  * **Person height:** the person is segmented as the pixels at the same depth as the body (a band of about +-45 cm). The floor plane is estimated with **RANSAC** and removed, and the largest connected component is kept. Height is the 3D distance from the top of the head to the floor plane. If the head or feet are cut off by the frame, that frame is flagged and its height is not recorded.
-  * **Object size:** `cv2.grabCut` on the first frame builds an HSV color histogram of the object. On each frame, color similarity is combined with a depth band (+-10 cm) around the previous object position. Length (longest side), width (shortest side), and height (vertical size) are computed from the object mask as 3D distances.
-  * **Stabilization:** points are taken as the median of a small patch to resist noise. Per-frame results are summarized as median, mean, and standard deviation after outliers are removed with the **IQR rule**.
+  Memakai jarak 3D (bukan selisih piksel mentah) membuat hasilnya tidak bergantung pada seberapa jauh subjek berdiri dari kamera.
+* **Implementasi:**
+  * **Tinggi orang:** orang disegmentasi sebagai piksel yang kedalamannya sama dengan badan (pita sekitar +-45 cm). Bidang lantai diperkirakan dengan **RANSAC** lalu dibuang, dan komponen terhubung terbesar yang dipertahankan. Tinggi adalah jarak 3D dari puncak kepala ke bidang lantai. Kalau kepala atau kaki terpotong frame, frame itu diberi tanda dan tingginya tidak dicatat.
+  * **Ukuran benda:** `cv2.grabCut` pada frame pertama membangun histogram warna HSV benda. Di tiap frame, kemiripan warna digabung dengan pita kedalaman (+-10 cm) di sekitar posisi benda sebelumnya. Panjang (sisi terpanjang), lebar (sisi terpendek), dan tinggi (ukuran vertikal) dihitung dari mask benda sebagai jarak 3D.
+  * **Stabilisasi:** titik diambil sebagai median dari patch kecil supaya tahan noise. Hasil per frame dirangkum sebagai median, rata-rata, dan standar deviasi setelah outlier dibuang dengan **aturan IQR**.
 
-### 7. Error Propagation and Field of View
-* **Depth error.** Differentiating `Z = f * B / d` with respect to `d`:
+### 7. Error Propagation dan Field of View
+* **Error kedalaman.** Turunan `Z = f * B / d` terhadap `d`:
 
   ```
   dZ = Z^2 / (f * B) * dd
   ```
-  Depth error grows **quadratically** with distance. A half-pixel disparity error at 3.4 m is far more damaging than at 1.5 m. The program warns above 300 cm (the limit is set in `utils.py`).
-* **Field of view.** The rectified image has the same size as the camera image (1920x1080), but a larger focal length `f_rect`. The height that fits in the image at distance Z is:
+  Error kedalaman tumbuh **kuadratik** terhadap jarak. Error disparity setengah piksel di 3,4 m jauh lebih merusak daripada di 1,5 m. Program memberi peringatan di atas 300 cm (batasnya diatur di `utils.py`).
+* **Field of view.** Gambar hasil rectify berukuran sama dengan gambar kamera (1920x1080), tapi dengan focal length `f_rect` yang lebih besar. Tinggi yang muat di gambar pada jarak Z adalah:
 
   ```
-  visible height = (image height / f_rect) * Z = (1080 / f_rect) * Z
+  tinggi terlihat = (tinggi gambar / f_rect) * Z = (1080 / f_rect) * Z
   ```
-  For this rig with `--alpha 0` (`f_rect` = 2003 px) the visible height is only about 0.54 x Z:
+  Untuk rig ini dengan `--alpha 0` (`f_rect` = 2003 px), tinggi yang terlihat hanya sekitar 0,54 x Z:
 
-  | Distance Z | Visible height | Depth error per 1 px of disparity |
-  |------------|----------------|-----------------------------------|
-  | 1.5 m | 0.81 m | about 1.0 cm |
-  | 2.0 m | 1.08 m | about 1.8 cm |
-  | 2.5 m | 1.35 m | about 2.9 cm |
-  | 3.0 m | 1.62 m | about 4.1 cm |
-  | 3.5 m | 1.89 m | about 5.6 cm |
+  | Jarak Z | Tinggi terlihat | Error kedalaman per 1 px disparity |
+  |---------|-----------------|------------------------------------|
+  | 1,5 m | 0,81 m | sekitar 1,0 cm |
+  | 2,0 m | 1,08 m | sekitar 1,8 cm |
+  | 2,5 m | 1,35 m | sekitar 2,9 cm |
+  | 3,0 m | 1,62 m | sekitar 4,1 cm |
+  | 3,5 m | 1,89 m | sekitar 5,6 cm |
 
-  (computed with f = 2003 px and B = 108.73 mm; the principal point is close to the image center vertically.)
+  (dihitung dengan f = 2003 px dan B = 108,73 mm; titik utama dekat dengan pusat gambar secara vertikal.)
 
-  This is the core trade-off of the experiment: standing **closer** gives smaller depth error, but a full-body person (about 170 cm, plus margin) only fits at about **3.3 - 3.5 m**. Options: record the height test at that distance, and/or recalibrate with `--alpha 1.0` (no new capture needed) to widen the field of view at the cost of black borders. Measuring the object and the distance does not need the full body, so those can be recorded closer (for example 2.0 m and 2.5 m).
-* **Other error sources:**
+  Ini inti trade-off eksperimennya: berdiri **lebih dekat** membuat error kedalaman lebih kecil, tapi orang setinggi 170 cm (plus margin) baru muat penuh di sekitar **3,3 - 3,5 m**. Pilihannya: rekam tes tinggi badan di jarak itu, dan/atau kalibrasi ulang dengan `--alpha 1.0` (tidak perlu ambil gambar baru) untuk melebarkan field of view dengan konsekuensi ada border hitam. Mengukur benda dan jarak tidak butuh seluruh badan, jadi bisa direkam lebih dekat (misalnya 2,0 m dan 2,5 m).
+* **Sumber error lain:**
 
-  | Source | Explanation |
-  |--------|-------------|
-  | Calibration scale | `SQUARE_SIZE_MM` differs from the printed square, so every size is off in the same direction |
-  | Calibration quality | High RMS, or too little pose variation |
-  | Camera synchronization | The two USB cameras are not hardware-synchronized. Any motion between the left and right frame changes the disparity |
-  | Disparity noise | Plain textureless surfaces, poor lighting |
-  | Segmentation | Mask edge off by 1-2 px, object covered by the hand, black hair with no disparity |
-  | Working resolution | Measurement runs on a downscaled image for speed (use `--scale 1.0` for higher accuracy) |
+  | Sumber | Penjelasan |
+  |--------|------------|
+  | Skala kalibrasi | `SQUARE_SIZE_MM` berbeda dari kotak yang dicetak, sehingga semua ukuran meleset ke arah yang sama |
+  | Kualitas kalibrasi | RMS tinggi, atau variasi pose terlalu sedikit |
+  | Sinkronisasi kamera | Dua kamera USB tidak tersinkron secara hardware. Gerakan apa pun antara frame kiri dan kanan mengubah disparity |
+  | Noise disparity | Permukaan polos tanpa tekstur, pencahayaan jelek |
+  | Segmentasi | Tepi mask meleset 1-2 px, benda tertutup tangan, rambut hitam tanpa disparity |
+  | Resolusi kerja | Pengukuran berjalan pada gambar yang diperkecil demi kecepatan (pakai `--scale 1.0` untuk akurasi lebih tinggi) |
 
-### 8. Software Architecture
-* **Camera Opening (`camera.py`):**
-  * The default mode (`auto`) opens the two USB cameras in `DUAL_INDICES` (1 and 2), each at 1920x1080 with MJPG, autofocus off, and a one-frame buffer. `DualCamera.read()` grabs both cameras first and retrieves the frames afterwards, then stacks them into one 3840x1080 frame.
-  * If the dual rig cannot be opened, it falls back to searching indices 0 - 3 for a single camera that outputs a side-by-side frame. A video file path is also accepted.
-  * Backends (DSHOW, MSMF, V4L2) are tried per platform. MJPG is requested because raw formats are often limited to a very low fps at high resolution.
-* **Shared Configuration (`utils.py`):**
-  * Chessboard size, square size, default folders, and the reliable distance limit live in one file, so changing a value there updates every script.
-* **Quality Gates:**
-  * `calibrate.py` automatically discards image pairs with high per-image error (at most 30% of the pairs), and every stage prints a quality rating so a bad calibration is caught before it ruins the measurement.
+### 8. Arsitektur Software
+* **Membuka kamera (`camera.py`):**
+  * Mode default (`auto`) membuka dua kamera USB di `DUAL_INDICES` (1 dan 2), masing-masing 1920x1080 MJPG, autofocus mati, dan buffer satu frame. `DualCamera.read()` mengambil (`grab`) kedua kamera dulu, baru mengambil frame-nya (`retrieve`), lalu menumpuknya jadi satu frame 3840x1080.
+  * Kalau rig ganda tidak bisa dibuka, program mencari indeks 0 - 3 untuk satu kamera yang menghasilkan frame side-by-side. Path file video juga diterima.
+  * Backend (DSHOW, MSMF, V4L2) dicoba sesuai platform. MJPG diminta karena format mentah biasanya dibatasi ke fps sangat rendah di resolusi tinggi.
+* **Konfigurasi bersama (`utils.py`):**
+  * Ukuran chessboard, ukuran kotak, folder default, dan batas jarak yang masih andal ada di satu file, jadi mengubah satu nilai di sana otomatis berlaku di semua skrip.
+* **Quality gate:**
+  * `calibrate.py` otomatis membuang pasangan gambar dengan error per-gambar tinggi (maksimal 30% dari pasangan), dan setiap tahap mencetak penilaian kualitas supaya kalibrasi yang buruk ketahuan sebelum merusak pengukuran.
 
 ---
 
 ## Output
 
-| File | Produced by | Content |
-|------|-------------|---------|
-| `calib_images/left`, `calib_images/right` | `capture_calib.py` | Chessboard image pairs |
-| `calib.npz` | `calibrate.py` | K, distortion, R, T, E, F, R1, R2, P1, P2, Q, ROI, RMS, baseline |
-| `video_stereo.mp4` | `record_video.py` | Side-by-side stereo video |
-| `rectified_proof.png` | `rectify_demo.py` | Left and right after rectification with green horizontal lines every 40 px |
-| `before_rectification.png` | `rectify_demo.py` | Comparison before rectification |
-| `output_measured.mp4` | `measure.py` | Video annotated with sizes and distances |
-| `hasil_pengukuran.csv` | `measure.py` | Per-frame measurement results |
-| `hasil_evaluasi.txt` | `evaluate.py` | Comparison table and automatic error-source analysis |
+| File | Dihasilkan oleh | Isi |
+|------|-----------------|-----|
+| `calib_images/left`, `calib_images/right` | `capture_calib.py` | Pasangan gambar chessboard |
+| `calib.npz` | `calibrate.py` | K, distorsi, R, T, E, F, R1, R2, P1, P2, Q, ROI, RMS, baseline |
+| `video_stereo.mp4` | `record_video.py` | Video stereo side-by-side |
+| `rectified_proof.png` | `rectify_demo.py` | Gambar kiri dan kanan setelah rectification dengan garis hijau horizontal tiap 40 px |
+| `before_rectification.png` | `rectify_demo.py` | Perbandingan sebelum rectification |
+| `output_measured.mp4` | `measure.py` | Video beranotasi ukuran dan jarak |
+| `hasil_pengukuran.csv` | `measure.py` | Hasil pengukuran per frame |
+| `hasil_evaluasi.txt` | `evaluate.py` | Tabel perbandingan dan analisis sumber error otomatis |
 
-Example of the `evaluate.py` output format (error = estimate - real, relative error = error / real x 100%):
+Contoh format output `evaluate.py` (error = estimasi - asli, error relatif = error / asli x 100%):
 ```
-Measure         Estimate     Real   Abs err   Rel err     Std  n valid
+Ukuran          Estimasi     Asli   Err abs   Err rel     Std  n valid
                     (cm)     (cm)      (cm)       (%)    (cm)
---------------------------------------------------------------------
-tinggi_orang          ...      ...       ...       ...     ...      ...
-panjang_obj           ...      ...       ...       ...     ...      ...
-lebar_obj             ...      ...       ...       ...     ...      ...
-tinggi_obj            ...      ...       ...       ...     ...      ...
-jarak_orang           ...      ...       ...       ...     ...      ...
-jarak_obj             ...      ...       ...       ...     ...      ...
+----------------------------------------------------------------------
+tinggi_orang         ...      ...       ...       ...     ...      ...
+panjang_obj          ...      ...       ...       ...     ...      ...
+lebar_obj            ...      ...       ...       ...     ...      ...
+tinggi_obj           ...      ...       ...       ...     ...      ...
+jarak_orang          ...      ...       ...       ...     ...      ...
+jarak_obj            ...      ...       ...       ...     ...      ...
 ```
 
 ---
 
-## Results & Evaluation
+## Hasil dan Evaluasi
 
-This section reports **Experiment 1**, the first full run of the pipeline, and prepares the tables for **Experiment 2**. Items marked TBD are filled in after the next recording session.
+Bagian ini melaporkan **Eksperimen 1**, yaitu proses pertama yang menjalankan seluruh pipeline dari ujung ke ujung. Rencana untuk Eksperimen 2 ada di [bagian tersendiri](#rencana-eksperimen-2).
 
-### Experiment 1 Summary
+### Ringkasan Eksperimen 1
 
-| Item | Value |
+| Item | Nilai |
 |------|-------|
-| Input | Stereo video, side-by-side (left \| right), indoor lab |
-| Processed frames | 76 frames (frame 15 to 165, every 2nd frame) |
-| Output video | `output_measured.mp4` (1920x540: annotated left view + disparity map) |
-| Output data | `hasil_pengukuran.csv` |
-| Status | Pipeline runs end to end. Calibration and rectification are good, measurement values are **not accurate yet** |
+| Input | Video stereo side-by-side (kiri \| kanan), di dalam ruangan lab |
+| Frame diproses | 76 frame (frame 15 sampai 165, setiap 2 frame) |
+| Video output | `output_measured.mp4` (1920x540: tampilan kiri beranotasi + peta disparity) |
+| Data output | `hasil_pengukuran.csv` |
+| Status | Pipeline berjalan sampai selesai. Kalibrasi dan rectification sudah baik, tapi nilai pengukuran **belum akurat** |
 
-### Calibration Results
+### Hasil Kalibrasi
 
-| Parameter | Value |
+| Parameter | Nilai |
 |-----------|-------|
-| RMS left camera | 0.331 px |
-| RMS right camera | 0.332 px |
-| RMS stereo | 0.531 px |
-| Baseline | 108.73 mm = 10.87 cm |
-| Lens-to-lens distance measured with a ruler | TBD |
-| Translation T (mm) | (-108.319, -1.085, 9.349) |
-| Focal length left (original) | fx 1569.5 px, fy 1563.2 px |
-| Focal length right (original) | fx 1585.6 px, fy 1576.7 px |
-| Principal point left | (1030.0, 539.3) |
-| Principal point right | (1075.2, 556.0) |
-| Focal length after rectification (`--alpha 0`) | 2003.0 px |
-| Row difference of corners after rectification | mean 0.508 px, max 2.400 px |
-| Left/right swap | no |
-| Pairs captured / used | 31 captured, all detected in both images; 26 used (5 pairs with per-image error above 1.0 px were discarded automatically: pair_0001, 0013, 0024, 0028, 0030) |
+| RMS kamera kiri | 0,331 px |
+| RMS kamera kanan | 0,332 px |
+| RMS stereo | 0,531 px |
+| Baseline | 108,73 mm = 10,87 cm |
+| Translasi T (mm) | (-108,319, -1,085, 9,349) |
+| Focal length kiri (asli) | fx 1569,5 px, fy 1563,2 px |
+| Focal length kanan (asli) | fx 1585,6 px, fy 1576,7 px |
+| Titik utama kiri | (1030,0, 539,3) |
+| Titik utama kanan | (1075,2, 556,0) |
+| Focal length setelah rectification (`--alpha 0`) | 2003,0 px |
+| Selisih baris sudut setelah rectification | rata-rata 0,508 px, maks 2,400 px |
+| Kiri/kanan tertukar | tidak |
+| Pasangan diambil / dipakai | 31 diambil, semuanya terdeteksi di kedua gambar; 26 dipakai (5 pasangan dengan error per-gambar di atas 1,0 px dibuang otomatis: pair_0001, 0013, 0024, 0028, 0030) |
 
-Rotation of the right camera relative to the left (from R): about **7.0 degrees** around the vertical axis (cameras toed in) and about **3.3 degrees** around the horizontal axis, with almost no roll. Rating from `calibrate.py`: **sufficient** (worst RMS 0.531 px, in the 0.5 - 1.0 px range). The two single-camera RMS values (0.33 px) are good, while the stereo RMS is slightly above the 0.5 px target. The principal points are 70 px (left) and 115 px (right) to the right of the image center (960 px), which is plausible for low-cost USB cameras and is handled by the calibrated K.
+Rotasi kamera kanan terhadap kiri (dari R): sekitar **7,0 derajat** di sumbu vertikal (kamera menghadap ke dalam) dan sekitar **3,3 derajat** di sumbu horizontal, hampir tanpa roll. Penilaian `calibrate.py`: **cukup** (RMS terburuk 0,531 px, di rentang 0,5 - 1,0 px). RMS tiap kamera (0,33 px) sudah bagus, sedangkan RMS stereo sedikit di atas target 0,5 px. Titik utama berada 70 px (kiri) dan 115 px (kanan) di sebelah kanan pusat gambar (960 px), wajar untuk kamera USB murah dan sudah ditangani oleh K hasil kalibrasi.
 
-Three points worth noting:
+Tiga hal yang perlu dicatat:
 
-* **Rectification zooms the image.** The focal length grows from 1569.5 px to 2003.0 px (about 28 percent), close to the 30 percent warning limit. With `--alpha 0` the borders are cropped, so the usable field of view shrinks (visible height is only about 0.54 x distance, see the Theory section). This is one reason the person does not fit in the rectified frame when standing close.
-* **The baseline is short (10.87 cm).** A short baseline gives small disparity at long range, so depth is less accurate.
-* **The cameras are toed in by about 7 degrees.** This is corrected by rectification but costs field of view. Mounting the cameras more parallel in the next session reduces the zoom.
+* **Rectification memperbesar gambar.** Focal length naik dari 1569,5 px ke 2003,0 px (sekitar 28 persen), mendekati batas peringatan 30 persen. Dengan `--alpha 0`, tepi gambar dipotong sehingga field of view yang bisa dipakai menyempit (tinggi terlihat hanya sekitar 0,54 x jarak, lihat bagian Teori). Ini salah satu alasan orang tidak muat di gambar rectify saat berdiri dekat.
+* **Baseline pendek (10,87 cm).** Baseline pendek menghasilkan disparity kecil di jarak jauh, jadi akurasi kedalaman berkurang.
+* **Kamera menghadap ke dalam sekitar 7 derajat.** Ini dikoreksi oleh rectification tapi mengorbankan field of view. Memasang kamera lebih sejajar di sesi berikutnya akan mengurangi zoom.
 
-Depth change caused by an error of 1 px in disparity, using f = 2003 px and B = 108.73 mm:
+Perubahan kedalaman akibat error disparity 1 px, dengan f = 2003 px dan B = 108,73 mm:
 
-| Distance Z | Depth error per 1 px disparity |
-|------------|--------------------------------|
-| 1.5 m | about 1.0 cm |
-| 2.0 m | about 1.8 cm |
-| 2.5 m | about 2.9 cm |
-| 3.4 m | about 5.3 cm |
+| Jarak Z | Error kedalaman per 1 px disparity |
+|---------|------------------------------------|
+| 1,5 m | sekitar 1,0 cm |
+| 2,0 m | sekitar 1,8 cm |
+| 2,5 m | sekitar 2,9 cm |
+| 3,4 m | sekitar 5,3 cm |
 
-### Rectification Proof
+### Bukti Rectification
 
-The rectified pair (`rectified_proof.png`) with green horizontal lines every 40 px shows that the same physical points lie on the same rows in both images. Visible examples: the glasses and eyes of the person, the shoulder badge, the laptop and chair on the left, and the edge of the cabinet on the right all sit on the same green lines in the left and right image. Qualitatively, rectification is **good**.
+Pasangan gambar hasil rectify (`rectified_proof.png`) dengan garis hijau horizontal tiap 40 px menunjukkan bahwa titik fisik yang sama berada di baris yang sama pada kedua gambar. Contoh yang terlihat: kacamata dan mata orang, badge di bahu, laptop dan kursi di sisi kiri, serta tepi lemari di sisi kanan, semuanya jatuh di garis hijau yang sama pada gambar kiri dan kanan. Secara visual, rectification-nya **baik**.
 
-Quantitative check on the calibration chessboard corners: mean row difference **0.508 px**, maximum **2.400 px**.
+Pengecekan kuantitatif pada sudut chessboard kalibrasi: selisih baris rata-rata **0,508 px**, maksimum **2,400 px**.
 
-| | Median of row difference (px) | Trimmed mean (px) |
-|---|---|---|
-| Before rectification (`rectify_demo.py`) | 74.65 | 72.18 |
-| After rectification (`rectify_demo.py`) | 0.60 | 0.66 |
+Pengecekan dengan pencocokan fitur ORB (`rectify_demo.py`, frame 60):
 
-ORB feature matching between the left and right image (996 matches before, 1131 after) shows the median row difference dropping from **74.65 px to 0.60 px**, below the 1 px target. `rectify_demo.py` rates the rectification as good.
+| | Median selisih baris (px) | Rata-rata terpangkas (px) | Jumlah titik cocok |
+|---|---|---|---|
+| Sebelum rectification | 74,65 | 72,18 | 996 |
+| Sesudah rectification | 0,60 | 0,66 | 1131 |
 
-### Measurement Output (Experiment 1)
+Median selisih baris turun dari **74,65 px menjadi 0,60 px**, di bawah target 1 px. `rectify_demo.py` menilai rectification-nya baik. (Pada pengujian sebelum kalibrasi ulang, hasilnya malah 0,00 px median dan 0,32 px rata-rata terpangkas dengan 949 titik cocok. Keduanya sama-sama lolos target.)
 
-Summary of `hasil_pengukuran.csv` (median after IQR outlier removal, as in `evaluate.py`):
+### Hasil Pengukuran (Eksperimen 1)
 
-| Quantity | Median (cm) | Std (cm) | Valid frames | Remark |
-|----------|-------------|----------|--------------|--------|
-| Person height | 117.6 | 3.17 | 48 / 76 | Real height is 169 cm, so underestimated by 30 percent |
-| Object length | 50.0 | 19.83 | 70 / 76 | Very unstable |
-| Object width | 23.5 | 12.53 | 62 / 76 | Very unstable |
-| Object height | 49.9 | 22.24 | 70 / 76 | Very unstable |
-| Distance to person | 314.1 | 57.47 | 68 / 76 | The person walked toward the camera |
-| Distance to object | 708.1 | 7.81 | 70 / 76 | Far larger than the person distance |
+Ringkasan `hasil_pengukuran.csv` dari proses `measure.py` terakhir (median setelah outlier dibuang dengan IQR, seperti di `evaluate.py`):
 
-Frames flagged "head/feet cut off by the frame": 13 of 76 (frames 123 to 147).
+| Besaran | Median (cm) | Std (cm) | Frame valid | Keterangan |
+|---------|-------------|----------|-------------|------------|
+| Tinggi orang | 117,6 | 3,17 | 48 / 76 | Tinggi asli 169 cm, jadi terukur 30 persen terlalu kecil |
+| Panjang benda | 50,0 | 19,83 | 70 / 76 | Sangat tidak stabil |
+| Lebar benda | 23,5 | 12,53 | 62 / 76 | Sangat tidak stabil |
+| Tinggi benda | 49,9 | 22,24 | 70 / 76 | Sangat tidak stabil |
+| Jarak ke orang | 314,1 | 57,47 | 68 / 76 | Orang berjalan mendekati kamera |
+| Jarak ke benda | 708,1 | 7,81 | 70 / 76 | Jauh lebih besar dari jarak orang |
 
-Behavior over time:
+Frame yang ditandai "kepala/kaki terpotong frame": 13 dari 76 (frame 123 sampai 147).
 
-| Frames | Observation |
-|--------|-------------|
-| 15 - 45 | Person at about 343 to 334 cm. Height stable at about 116 to 117 cm |
-| 47 - 113 | Person moves from about 333 to 258 cm. Height jumps between 117 and 148 cm |
-| 115 - 121 | Person at about 237 to 202 cm. Height drops from 110 to 100 cm |
-| 123 - 147 | Person at about 189 to 237 cm. Head or feet leave the frame, height not recorded |
-| 149 - 165 | Person measurement lost (one outlier of 30 cm at frame 149). Object values stay at about 690 cm |
+Catatan: `measure.py` sempat dijalankan dua kali dengan ROI benda yang berbeda. Pada proses pertama, kedalaman awal benda 331 cm (ROI jatuh di dekat orang) dan jarak benda median 333,8 cm. Pada proses kedua, kedalaman awal benda 681 cm (ROI jatuh di latar belakang) dan median 708,1 cm. Perbedaan ini menegaskan bahwa hasil benda tidak bermakna, karena memang tidak ada benda yang dipegang di video ini.
 
-### Comparison with Real Size (Experiment 1)
+Perilaku terhadap waktu:
 
-| Measure | Estimate (cm) | Real (cm) | Error (cm) | Error (%) |
+| Frame | Pengamatan |
+|-------|------------|
+| 15 - 45 | Orang di sekitar 343 sampai 334 cm. Tinggi stabil sekitar 116 sampai 117 cm |
+| 47 - 113 | Orang bergerak dari sekitar 333 ke 258 cm. Tinggi melompat antara 117 dan 148 cm |
+| 115 - 121 | Orang di sekitar 237 sampai 202 cm. Tinggi turun dari 110 ke 100 cm |
+| 123 - 147 | Orang di sekitar 189 sampai 237 cm. Kepala atau kaki keluar frame, tinggi tidak dicatat |
+| 149 - 165 | Pengukuran orang hilang (satu outlier 30 cm di frame 149). Nilai benda bertahan di sekitar 690 cm |
+
+### Perbandingan dengan Ukuran Asli (Eksperimen 1)
+
+Tinggi badan diukur manual: 169 cm. Hanya satu besaran yang punya ground truth valid di klip ini:
+
+| Besaran | Estimasi (cm) | Asli (cm) | Error (cm) | Error (%) |
 |---------|---------------|-----------|------------|-----------|
-| Person height | 117.6 | 169.0 | -51.4 | -30.4 |
-| Object length | not valid | N/A | N/A | N/A |
-| Object width | not valid | N/A | N/A | N/A |
-| Object height | not valid | N/A | N/A | N/A |
-| Distance to person | 314.1 (median) | not fixed | N/A | N/A |
+| Tinggi orang | 117,6 | 169,0 | -51,4 | -30,4 |
 
-The person height was measured manually as 169 cm. The video of Experiment 1 contains **no held object**, so the object rows have no ground truth and the object values in the CSV are not meaningful (the tracker locked onto a background region). In this clip the person **walked toward the camera**, so there is no single real distance to compare with (the program reports about 343 cm at the start and about 172 cm near the end).
+Besaran lain **tidak dievaluasi** karena alasan berikut:
 
-> `ground_truth.json` for this clip must contain **only `tinggi_orang`** (169). If the object and distance keys are left in, `evaluate.py` also computes errors for them and any average over all rows becomes meaningless. Distance accuracy is evaluated separately on the recordings where the person stands still at 2.0 m and 2.5 m (Experiment 2).
+* **Benda:** video Eksperimen 1 tidak berisi benda yang dipegang, sehingga panjang, lebar, dan tinggi benda tidak punya nilai asli. Tracker-nya menempel pada daerah latar belakang.
+* **Jarak:** orang berjalan mendekati kamera (dari sekitar 343 cm ke sekitar 172 cm), jadi tidak ada satu jarak asli untuk dibandingkan.
 
-### Experiment 2 (to be filled)
+Saat `evaluate.py` dijalankan, `ground_truth.json` masih berisi angka contoh untuk benda dan jarak (panjang 25, lebar 7, tinggi 25, jarak orang 200, jarak benda 180). Hasilnya rata-rata error relatif 140,0%, tetapi angka itu **tidak boleh dipakai sebagai hasil**, karena lima dari enam baris dibandingkan dengan nilai yang bukan hasil ukur sungguhan. Satu-satunya baris yang valid adalah tinggi orang (error -30,2% pada proses itu, -30,4% pada perhitungan di atas).
 
-Planned recordings (person standing still, cameras not moved since calibration, distances marked on the floor and measured with a tape):
-
-| Recording | Distance | Purpose | Valid outputs |
-|-----------|----------|---------|----------------|
-| 2A | 2.0 m and 2.5 m | Distance accuracy and object size (depth error is small) | Distance to person and object, object length/width/height. Person height is not valid with `--alpha 0` because head or feet leave the frame |
-| 2B | 3.3 - 3.5 m (or closer with `--alpha 1.0` if the full body fits) | Person height | Person height |
-
-Calibration of Experiment 2:
-
-| Parameter | Value |
-|-----------|-------|
-| Pairs used | TBD |
-| Left camera RMS (px) | TBD |
-| Right camera RMS (px) | TBD |
-| Stereo RMS (px) | TBD |
-| Baseline (cm) / ruler (cm) | TBD / TBD |
-| Focal length after rectification (px) | TBD |
-| `--alpha` | TBD |
-
-Rectification proof of Experiment 2:
-
-| | Median (px) | Trimmed mean (px) |
-|---|---|---|
-| Before | TBD | TBD |
-| After | TBD | TBD |
-
-Comparison with real size:
-
-| Measure | Distance | Estimate (cm) | Real (cm) | Error (cm) | Error (%) |
-|---------|----------|---------------|-----------|------------|-----------|
-| Person height | 2B | TBD | TBD | TBD | TBD |
-| Object length | 2A | TBD | TBD | TBD | TBD |
-| Object width | 2A | TBD | TBD | TBD | TBD |
-| Object height | 2A | TBD | TBD | TBD | TBD |
-| Distance to person | 2.0 m | TBD | TBD | TBD | TBD |
-| Distance to person | 2.5 m | TBD | TBD | TBD | TBD |
-| Distance to object | 2.0 m | TBD | TBD | TBD | TBD |
-| Distance to object | 2.5 m | TBD | TBD | TBD | TBD |
+> `ground_truth.json` untuk klip ini seharusnya hanya berisi `tinggi_orang` (169). Kalau key benda dan jarak dibiarkan, `evaluate.py` ikut menghitung error untuk keduanya dan rata-rata semua baris jadi tidak bermakna. Akurasi jarak dievaluasi terpisah pada rekaman di mana orang berdiri diam di 2,0 m dan 2,5 m (Eksperimen 2).
 
 ---
 
-## Discussion
+## Pembahasan
 
-Calibration and rectification are good, so the geometry is not the main source of error in Experiment 1. The unreliable values come from how the video was recorded and how the objects were segmented:
+Kalibrasi dan rectification sudah baik, jadi geometri bukan sumber error utama di Eksperimen 1. Nilai yang tidak bisa dipercaya berasal dari cara video direkam dan cara benda disegmentasi:
 
-| Problem | Evidence | Effect |
-|---------|----------|--------|
-| No object in the video | Object distance about 700 cm while the person is at 170 - 340 cm. The object box sits on a seated person in the background | Object dimensions are meaningless |
-| Distance too far for depth accuracy | Person starts at 343 cm. At this range 1 px of disparity error is about 5.4 cm of depth | Large depth error |
-| Person does not fit the rectified field of view | Visible height is about 0.54 x Z, so a 169 cm person no longer fits closer than about 3.1 m. This is consistent with the height collapsing as the person approaches and with the 13 flagged frames | Few valid height frames, height underestimated |
-| Incomplete person mask | Height 117 cm, large holes in the disparity on the dark jacket and trousers | Height underestimated |
-| Walking clip, person turned sideways | Person walks toward the camera (343 to 172 cm) and is sideways at the start. The cameras are not hardware-synchronized and the recording rate is only about 10.5 fps | Height varies with pose and distance, few valid frames, disparity disturbed by motion |
-| Untuned disparity | Holes and speckle in the disparity map | Unstable values |
+| Masalah | Bukti | Dampak |
+|---------|-------|--------|
+| Tidak ada benda di video | Jarak benda sekitar 700 cm padahal orang di 170 - 340 cm. Kotak benda jatuh pada orang yang duduk di latar belakang | Ukuran benda tidak bermakna |
+| Jarak terlalu jauh untuk akurasi kedalaman | Orang mulai dari 343 cm. Di jarak ini 1 px error disparity sekitar 5,4 cm kedalaman | Error kedalaman besar |
+| Orang tidak muat di field of view hasil rectify | Tinggi terlihat sekitar 0,54 x Z, jadi orang 169 cm tidak lagi muat saat lebih dekat dari sekitar 3,1 m. Ini sesuai dengan tinggi yang jatuh saat orang mendekat dan 13 frame yang ditandai | Frame tinggi yang valid sedikit, tinggi terukur terlalu kecil |
+| Mask orang tidak lengkap | Tinggi 117 cm, ada lubang besar di disparity pada jaket dan celana gelap | Tinggi terukur terlalu kecil |
+| Klip berjalan, orang menyamping | Orang berjalan ke arah kamera (343 ke 172 cm) dan menyamping di awal. Kamera tidak tersinkron hardware dan laju rekam hanya sekitar 10,5 fps | Tinggi berubah sesuai pose dan jarak, frame valid sedikit, disparity terganggu gerakan |
+| Disparity belum di-tuning | Ada lubang dan speckle di peta disparity | Nilai tidak stabil |
 
-Other likely contributors to the underestimated height: a wrong floor plane from RANSAC, and dark curly hair giving weak disparity at the top of the head.
+Penyebab lain yang mungkin ikut membuat tinggi terukur terlalu kecil: bidang lantai RANSAC yang keliru, dan rambut keriting gelap yang memberi disparity lemah di puncak kepala.
 
-**Conclusion of Experiment 1.** The calibration (RMS 0.33 / 0.33 / 0.53 px) and the rectification (median row difference 74.65 px down to 0.60 px) meet their targets. The measurement did not, because the experimental conditions (no object, moving person, distance and field of view mismatch) were wrong, not because the stereo geometry is wrong. These conditions are corrected in Experiment 2.
-
-### Plan for Experiment 2
-
-1. **Distance:** stand still at 2.0 m and 2.5 m, mark the spots on the floor, and measure the distances with a tape. Evaluate these still recordings with `measure.py` and `evaluate.py` against the tape distances.
-2. **Full body in frame (height test):** the rectified field of view limits the height test to about 3.3 - 3.5 m with `--alpha 0`. Recalibrate with `--alpha 1.0` (the same calibration images can be reused) to keep more of the field of view, and check `rectified_proof.png` to confirm that head and feet are inside the frame.
-3. **Record with the object:** Experiment 1 had no held object. Hold it in front of the chest, longest side facing the camera, not covered by the hand, textured, not shiny. Select the object ROI **on the object** at the first frame.
-4. **Stand still:** upright, facing the camera, for at least 5 seconds. Because the cameras are not synchronized, any motion corrupts the disparity.
-5. **Textured clothing and plain background:** avoid fully black clothes, keep at least 1 m clear behind the subject.
-6. **Tune disparity:** use the "Tuning SGBM" trackbars until the person and object are filled in, then run `measure.py --scale 1.0` for the final result.
-7. **Ground truth:** measure body height (state with or without shoes), object length, width, height, and distances right after recording, and fill in `ground_truth.json` (only the keys that apply to that recording) before running `evaluate.py`.
-8. **Mounting:** mount the two cameras as parallel as possible to reduce the rectification zoom, and measure the lens-to-lens distance with a ruler to cross-check the baseline.
-9. **Optional:** add 10 to 15 more calibration pairs to bring the stereo RMS below 0.5 px.
+**Kesimpulan Eksperimen 1.** Kalibrasi (RMS 0,33 / 0,33 / 0,53 px) dan rectification (median selisih baris 74,65 px turun ke 0,60 px) memenuhi target. Pengukurannya yang belum, dan penyebabnya kondisi eksperimen (tidak ada benda, orang bergerak, jarak dan field of view tidak cocok), bukan geometri stereonya. Kondisi ini diperbaiki di Eksperimen 2.
 
 ---
 
-## Limitations
-* The object is visible from one side only, so length, width, and height are the dimensions seen from the camera. The thickness behind the object cannot be measured.
-* Accuracy drops at long distances (depth error grows with the square of the distance), while short distances do not fit a full-body person in the narrow rectified field of view.
-* Completely plain surfaces are hard for the disparity algorithm to match.
-* The video resolution must be the same as the resolution used during calibration.
-* The two USB cameras are not hardware-synchronized, so the subject must stand still.
-* The effective recording rate is about 10.5 fps (162 and 167 frames in about 15.7 s), limited by decoding two 1080p streams and writing a 3840x1080 video. `record_video.py` stores the fps it estimated before recording (about 26 - 30 fps) in the file header, so the saved video plays back about 2.5 to 3 times too fast. Each frame is still valid for measurement.
+## Rencana Eksperimen 2
+
+Eksperimen 2 direkam ulang dengan kondisi yang sudah diperbaiki. Karena rekaman baru ini belum dilakukan, angkanya tidak dimasukkan ke README ini. Yang dicantumkan di sini adalah rancangan, target keberhasilan, dan perkiraan error dari teori supaya hasil nanti bisa langsung dibandingkan.
+
+### Rancangan Rekaman
+
+Orang berdiri diam, kamera tidak digeser sejak kalibrasi, dan jarak ditandai di lantai lalu diukur dengan meteran.
+
+| Rekaman | Jarak | Tujuan | Keluaran yang valid |
+|---------|-------|--------|----------------------|
+| 2A | 2,0 m dan 2,5 m | Akurasi jarak dan ukuran benda (error kedalaman kecil) | Jarak ke orang dan benda, panjang/lebar/tinggi benda. Tinggi orang tidak valid dengan `--alpha 0` karena kepala atau kaki keluar frame |
+| 2B | 3,3 - 3,5 m (atau lebih dekat dengan `--alpha 1.0` kalau seluruh badan muat) | Tinggi orang | Tinggi orang |
+
+### Perkiraan Error dari Teori (untuk pembanding)
+
+Dengan f = 2003 px dan B = 108,73 mm, error disparity 1 px menghasilkan error jarak sekitar:
+
+| Jarak | Error jarak per 1 px disparity | Error relatif |
+|-------|--------------------------------|---------------|
+| 2,0 m | sekitar 1,8 cm | sekitar 0,9% |
+| 2,5 m | sekitar 2,9 cm | sekitar 1,1% |
+| 3,4 m | sekitar 5,3 cm | sekitar 1,6% |
+
+### Target Keberhasilan
+
+| Besaran | Target |
+|---------|--------|
+| RMS kalibrasi (kiri, kanan, stereo) | semua di bawah 0,5 px |
+| Median selisih baris setelah rectification | di bawah 1 px |
+| Baseline hasil kalibrasi vs penggaris | selisih maksimal 5 mm |
+| Jarak ke orang dan benda | error relatif di bawah 5% |
+| Tinggi orang | error relatif di bawah 5% |
+| Panjang, lebar, tinggi benda | error relatif di bawah 10% |
+
+### Langkah Perbaikan yang Dilakukan
+
+1. **Jarak:** berdiri diam di 2,0 m dan 2,5 m, tandai posisinya di lantai, dan ukur jaraknya dengan meteran. Evaluasi rekaman ini dengan `measure.py` dan `evaluate.py` terhadap jarak dari meteran.
+2. **Seluruh badan masuk frame (tes tinggi):** field of view hasil rectify membatasi tes tinggi ke sekitar 3,3 - 3,5 m dengan `--alpha 0`. Kalibrasi ulang dengan `--alpha 1.0` (gambar kalibrasi yang sama bisa dipakai lagi) untuk mempertahankan lebih banyak field of view, lalu cek `rectified_proof.png` untuk memastikan kepala dan kaki masuk.
+3. **Rekam dengan benda:** Eksperimen 1 tidak ada benda yang dipegang. Pegang benda di depan dada, sisi terpanjang menghadap kamera, tidak tertutup tangan, bertekstur, dan tidak mengilap. Pilih ROI benda **tepat pada benda** di frame pertama.
+4. **Berdiri diam:** tegak menghadap kamera minimal 5 detik. Karena kamera tidak tersinkron, gerakan sekecil apa pun merusak disparity.
+5. **Baju bertekstur dan latar polos:** hindari baju hitam polos, sisakan minimal 1 m ruang kosong di belakang subjek.
+6. **Tuning disparity:** gunakan trackbar "Tuning SGBM" sampai orang dan benda terisi penuh, lalu jalankan `measure.py --scale 1.0` untuk hasil akhir.
+7. **Ground truth:** ukur tinggi badan (catat pakai atau tanpa sepatu), panjang, lebar, dan tinggi benda, serta jarak, segera setelah merekam. Isi `ground_truth.json` (hanya key yang berlaku untuk rekaman itu) sebelum menjalankan `evaluate.py`.
+8. **Pemasangan:** pasang kedua kamera sesejajar mungkin untuk mengurangi zoom rectification, dan ukur jarak antar lensa dengan penggaris untuk mencocokkan baseline.
+9. **Opsional:** tambah 10 sampai 15 pasang gambar kalibrasi supaya RMS stereo turun di bawah 0,5 px.
+
+---
+
+## Keterbatasan
+* Benda hanya terlihat dari satu sisi, sehingga panjang, lebar, dan tinggi adalah dimensi yang terlihat dari kamera. Ketebalan di belakang benda tidak bisa diukur.
+* Akurasi turun di jarak jauh (error kedalaman tumbuh dengan kuadrat jarak), sementara jarak dekat tidak memuat seluruh badan di field of view hasil rectify yang sempit.
+* Permukaan yang benar-benar polos sulit dicocokkan oleh algoritma disparity.
+* Resolusi video harus sama dengan resolusi saat kalibrasi.
+* Dua kamera USB tidak tersinkron secara hardware, jadi subjek harus diam.
+* Laju rekam efektif sekitar 10,5 fps (162 dan 167 frame dalam sekitar 15,7 detik), dibatasi oleh decoding dua stream 1080p dan penulisan video 3840x1080. `record_video.py` menyimpan fps hasil estimasi sebelum merekam (sekitar 26 - 30 fps) di header file, jadi video tersimpan terputar sekitar 2,5 sampai 3 kali terlalu cepat. Setiap frame tetap valid untuk pengukuran.
 
 ---
 
 ## Troubleshooting
 
-| Problem | Solution |
-|---------|----------|
-| Camera not found, or one of the two cameras cannot be opened | Close other apps using the camera (Zoom, OBS, Camera app), use two different USB ports without a hub, unplug and replug. Run `cek_kamera.py` to see which indices deliver which resolution |
-| Wrong cameras are used (laptop webcam or virtual camera) | Edit `DUAL_INDICES` in `camera.py` |
-| Resolution is not 3840x1080 | Check the USB cables and ports, and make sure both cameras support MJPG at 1920x1080 |
-| `TypeError: open_camera() takes from 0 to 3 positional arguments but 4 were given` | `camera.py` is outdated. Use the version in which `open_camera`, `open_dual`, and `_open_one` accept an `fps` argument |
-| `error: the following arguments are required: --video` | Run `python measure.py --video video_stereo.mp4` from the terminal. The editor's Run/Debug button passes no arguments |
-| Calibration RMS above 1 px | Redo the capture: flatter board, sharper images, more pose variation |
-| "Left/right swapped" warning | Handled automatically by `calibrate.py` (`swap` parameter) |
-| Warning that rectification enlarges the image by more than 30% | Run `python calibrate.py --alpha 1.0`, and mount the cameras more parallel |
-| Baseline does not match the ruler | Re-measure the printed square and fix `SQUARE_SIZE_MM` in `utils.py` |
-| All sizes off in the same direction | Re-measure the printed square and fix `SQUARE_SIZE_MM` in `utils.py` |
-| Person height collapses or frames are flagged when the person is close | Head or feet are outside the rectified frame. Stand farther back or use `--alpha 1.0`, and check `rectified_proof.png` |
-| Saved video plays too fast | The fps in the file header is only an estimate (see Limitations). The per-frame measurement is not affected |
-| Segmentation often fails | Use a plain background, enough light, or `--manual` |
-| Noisy disparity | Wear textured clothes, add light, keep completely still, adjust the SGBM trackbars |
+| Masalah | Solusi |
+|---------|--------|
+| Kamera tidak ditemukan, atau salah satu dari dua kamera tidak bisa dibuka | Tutup aplikasi lain yang memakai kamera (Zoom, OBS, aplikasi Camera), pakai dua port USB berbeda tanpa hub, cabut lalu colok lagi. Jalankan `cek_kamera.py` untuk melihat indeks mana yang memberi resolusi berapa |
+| Kamera yang terbuka salah (webcam laptop atau kamera virtual) | Ubah `DUAL_INDICES` di `camera.py` |
+| Resolusi bukan 3840x1080 | Periksa kabel dan port USB, dan pastikan kedua kamera mendukung MJPG di 1920x1080 |
+| `TypeError: open_camera() takes from 0 to 3 positional arguments but 4 were given` | `camera.py` kamu versi lama. Pakai versi di mana `open_camera`, `open_dual`, dan `_open_one` menerima argumen `fps` |
+| `error: the following arguments are required: --video` | Jalankan `python measure.py --video video_stereo.mp4` dari terminal. Tombol Run/Debug editor tidak mengirim argumen |
+| `ERROR: File video tidak ditemukan: video_stereo.mp4` | Terminal tidak berada di folder yang sama dengan videonya. Pindah ke folder proyek dulu (`cd`), atau tulis path lengkap videonya |
+| RMS kalibrasi di atas 1 px | Ulangi pengambilan gambar: papan lebih datar, gambar lebih tajam, variasi pose lebih banyak |
+| Peringatan "Kiri/kanan tertukar" | Ditangani otomatis oleh `calibrate.py` (parameter `swap`) |
+| Peringatan rectification memperbesar gambar lebih dari 30% | Jalankan `python calibrate.py --alpha 1.0`, dan pasang kamera lebih sejajar |
+| Baseline tidak cocok dengan penggaris | Ukur ulang kotak yang dicetak dan perbaiki `SQUARE_SIZE_MM` di `utils.py` |
+| Semua ukuran meleset ke arah yang sama | Ukur ulang kotak yang dicetak dan perbaiki `SQUARE_SIZE_MM` di `utils.py` |
+| Rata-rata error evaluasi besar sekali (ratusan persen) | Cek `ground_truth.json`: hapus key yang tidak punya nilai asli sungguhan, dan pastikan ROI benda dipilih tepat pada benda |
+| Tinggi orang jatuh atau frame ditandai saat orang dekat | Kepala atau kaki di luar frame rectify. Mundur atau pakai `--alpha 1.0`, dan cek `rectified_proof.png` |
+| Video tersimpan terputar terlalu cepat | fps di header file hanya estimasi (lihat Keterbatasan). Pengukuran per frame tidak terpengaruh |
+| Segmentasi sering gagal | Pakai latar polos, cahaya cukup, atau `--manual` |
+| Disparity noisy | Pakai baju bertekstur, tambah cahaya, diam total, atur trackbar SGBM |
