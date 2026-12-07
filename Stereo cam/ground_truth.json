@@ -1,0 +1,9 @@
+{
+  "_catatan": "Semua dalam cm. GANTI angka contoh ini dengan ukuran aslimu. Hapus baris yang tidak kamu punya. panjang_obj = sisi terpanjang yang tampak kamera, lebar_obj = sisi terpendek, tinggi_obj = ukuran vertikal saat dipegang.",
+  "tinggi_orang": 170.0,
+  "panjang_obj": 25.0,
+  "lebar_obj": 7.0,
+  "tinggi_obj": 25.0,
+  "jarak_orang": 200.0,
+  "jarak_obj": 180.0
+}
